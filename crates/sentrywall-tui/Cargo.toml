@@ -1,0 +1,20 @@
+[package]
+name = "sentrywall-tui"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "sentrywall"
+path = "src/main.rs"
+
+[dependencies]
+sentrywall-core = { workspace = true }
+ratatui = "0.30"
+crossterm = { version = "0.29", features = ["event-stream"] }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+tracing-appender = "0.2"
+chrono = { workspace = true }
+color-eyre = "0.6"
+futures = "0.3"
