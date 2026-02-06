@@ -27,3 +27,17 @@ func swift_on_event(json: RustString) {
         }
     }
 }
+
+/// Called from Rust via FFI with a JSON-encoded BandwidthSample
+func swift_on_bandwidth(json: RustString) {
+    let jsonString = json.toString()
+    DispatchQueue.main.async {
+        guard let data = jsonString.data(using: .utf8) else { return }
+        do {
+            let sample = try JSONDecoder().decode(BandwidthSample.self, from: data)
+            ConnectionMonitorVM.shared.addBandwidthSample(sample)
+        } catch {
+            print("[sentrywall] bandwidth decode error: \(error)")
+        }
+    }
+}

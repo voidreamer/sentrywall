@@ -22,6 +22,7 @@ mod ffi {
     extern "Swift" {
         fn swift_on_snapshot(json: String);
         fn swift_on_event(json: String);
+        fn swift_on_bandwidth(json: String);
     }
 }
 
@@ -105,6 +106,26 @@ async fn run_monitor(stop_rx: oneshot::Receiver<()>, paused: Arc<AtomicBool>) {
         }
     });
 
+    // Bandwidth sampling at 1 Hz
+    let paused_bw = paused.clone();
+    let bandwidth_task = tokio::spawn(async move {
+        use sentrywall_core::BandwidthSampler;
+
+        let mut sampler = BandwidthSampler::new();
+        let mut interval = tokio::time::interval(Duration::from_secs(1));
+        loop {
+            interval.tick().await;
+            if paused_bw.load(Ordering::Relaxed) {
+                continue;
+            }
+            let sample = sampler.sample();
+            match serde_json::to_string(&sample) {
+                Ok(json) => ffi::swift_on_bandwidth(json),
+                Err(e) => tracing::error!("bandwidth serialize error: {}", e),
+            }
+        }
+    });
+
     let paused_evt = paused;
     let event_task = tokio::spawn(async move {
         while let Some(event) = event_rx.recv().await {
@@ -123,4 +144,5 @@ async fn run_monitor(stop_rx: oneshot::Receiver<()>, paused: Arc<AtomicBool>) {
 
     snapshot_task.abort();
     event_task.abort();
+    bandwidth_task.abort();
 }

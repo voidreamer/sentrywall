@@ -17,9 +17,15 @@ final class ConnectionMonitorVM {
     var isPaused: Bool = false
     var showEventLog: Bool = false
 
+    // Bandwidth
+    var bandwidthHistory: [BandwidthSample] = []
+    var currentRateIn: UInt64 = 0
+    var currentRateOut: UInt64 = 0
+
     private var monitor: MonitorHandle?
 
     private static let maxEvents = 200
+    private static let maxBandwidthSamples = 300 // 5 minutes at 1 Hz
 
     private init() {}
 
@@ -57,6 +63,15 @@ final class ConnectionMonitorVM {
         if events.count > Self.maxEvents {
             events.removeLast(events.count - Self.maxEvents)
         }
+    }
+
+    func addBandwidthSample(_ sample: BandwidthSample) {
+        bandwidthHistory.append(sample)
+        if bandwidthHistory.count > Self.maxBandwidthSamples {
+            bandwidthHistory.removeFirst(bandwidthHistory.count - Self.maxBandwidthSamples)
+        }
+        currentRateIn = sample.rate_in
+        currentRateOut = sample.rate_out
     }
 
     // MARK: - Computed / Filtered views
@@ -101,6 +116,56 @@ final class ConnectionMonitorVM {
             counts[conn.process.name, default: 0] += 1
         }
         return counts.sorted { $0.value > $1.value }.map { (name: $0.key, count: $0.value) }
+    }
+
+    // MARK: - Bandwidth formatting
+
+    var formattedDownSpeed: String {
+        Self.formatRate(currentRateIn)
+    }
+
+    var formattedUpSpeed: String {
+        Self.formatRate(currentRateOut)
+    }
+
+    /// Short format for menu bar label (e.g. "1.2M")
+    var shortDownSpeed: String {
+        Self.formatRateShort(currentRateIn)
+    }
+
+    var shortUpSpeed: String {
+        Self.formatRateShort(currentRateOut)
+    }
+
+    /// Top 8 processes by connection count for the popover list
+    var recentActivity: [(name: String, count: Int)] {
+        Array(processGroups.prefix(8))
+    }
+
+    private static func formatRate(_ bytesPerSec: UInt64) -> String {
+        let value = Double(bytesPerSec)
+        if value >= 1_000_000_000 {
+            return String(format: "%.1f GB/s", value / 1_000_000_000)
+        } else if value >= 1_000_000 {
+            return String(format: "%.1f MB/s", value / 1_000_000)
+        } else if value >= 1_000 {
+            return String(format: "%.1f KB/s", value / 1_000)
+        } else {
+            return String(format: "%.0f B/s", value)
+        }
+    }
+
+    private static func formatRateShort(_ bytesPerSec: UInt64) -> String {
+        let value = Double(bytesPerSec)
+        if value >= 1_000_000_000 {
+            return String(format: "%.1fG", value / 1_000_000_000)
+        } else if value >= 1_000_000 {
+            return String(format: "%.1fM", value / 1_000_000)
+        } else if value >= 1_000 {
+            return String(format: "%.0fK", value / 1_000)
+        } else {
+            return String(format: "%.0f", value)
+        }
     }
 
     // MARK: - Stats
