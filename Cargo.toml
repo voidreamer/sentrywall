@@ -4,6 +4,7 @@ members = [
     "crates/sentrywall-core",
     "crates/sentrywall-tui",
     "crates/sentrywall-rules",
+    "crates/sentrywall-gui",
 ]
 
 [workspace.package]
@@ -20,3 +21,4 @@ thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 chrono = { version = "0.4", features = ["serde"] }
+serde_json = "1"

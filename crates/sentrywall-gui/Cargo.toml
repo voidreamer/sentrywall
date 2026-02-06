@@ -1,0 +1,18 @@
+[package]
+name = "sentrywall-gui"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+sentrywall-core = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+swift-bridge = "0.1"
+
+[build-dependencies]
+swift-bridge-build = "0.1"
