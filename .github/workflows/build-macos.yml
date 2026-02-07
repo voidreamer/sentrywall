@@ -26,8 +26,11 @@ jobs:
       - name: Build app bundle
         run: bash swift/build-gui.sh release
 
+      - name: Tar app bundle (preserves permissions)
+        run: tar -czf Sentrywall.app.tar.gz -C target/release Sentrywall.app
+
       - name: Upload app bundle
         uses: actions/upload-artifact@v6
         with:
           name: Sentrywall.app
-          path: target/release/Sentrywall.app
+          path: Sentrywall.app.tar.gz
