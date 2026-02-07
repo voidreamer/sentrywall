@@ -104,8 +104,13 @@ final class ConnectionMonitorVM {
 
     func updateSnapshot(_ snapshot: [Connection]) {
         connections = snapshot
-        // Sample per-process bandwidth on each snapshot
-        PerAppBandwidth.shared.sample(snapshot)
+        // Sample per-process bandwidth off the main render path to avoid
+        // mutating multiple @Observable properties in one call (breaks Map).
+        let snapshotForBandwidth = snapshot
+        DispatchQueue.global(qos: .utility).async {
+            let bw = PerAppBandwidth.shared
+            bw.sample(snapshotForBandwidth)
+        }
         // Defer selection cleanup to next run-loop tick to break re-entrant cascade
         DispatchQueue.main.async { [self] in
             if let name = selectedProcessName,

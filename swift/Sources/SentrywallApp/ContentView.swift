@@ -25,11 +25,11 @@ struct ContentView: View {
             }
         }
         .toolbar {
-            ToolbarItemGroup(placement: .automatic) {
+            ToolbarItem(placement: .navigation) {
                 FilterBar()
+            }
 
-                Spacer()
-
+            ToolbarItemGroup(placement: .primaryAction) {
                 Button {
                     vm.togglePause()
                 } label: {
@@ -60,6 +60,13 @@ struct ContentView: View {
                 .help("Toggle statistics panel")
 
                 Button {
+                    openWindow(id: "timeline")
+                } label: {
+                    Label("Timeline", systemImage: "clock.arrow.circlepath")
+                }
+                .help("Open timeline")
+
+                Button {
                     if extensionManager.filterState == .running {
                         extensionManager.disableFilter()
                     } else {
@@ -80,18 +87,20 @@ struct ContentView: View {
                     Label("Rules", systemImage: "shield.lefthalf.filled")
                 }
                 .help("Manage rules")
+            }
 
-                if vm.deniedCount > 0 {
-                    Text("\(vm.deniedCount) denied")
+            ToolbarItem(placement: .status) {
+                HStack(spacing: 8) {
+                    if vm.deniedCount > 0 {
+                        Text("\(vm.deniedCount) denied")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+
+                    Text("TCP: \(vm.tcpCount)  UDP: \(vm.udpCount)")
                         .font(.caption)
-                        .foregroundStyle(.red)
-                        .padding(.leading, 4)
+                        .foregroundStyle(.secondary)
                 }
-
-                Text("TCP: \(vm.tcpCount)  UDP: \(vm.udpCount)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 8)
             }
         }
         // Suggestion banner (non-intrusive, above detail area)

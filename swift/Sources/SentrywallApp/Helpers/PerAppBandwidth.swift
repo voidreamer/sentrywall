@@ -65,7 +65,14 @@ final class PerAppBandwidth {
         let activePids = Set(pidToName.keys)
         previousSamples = previousSamples.filter { activePids.contains($0.key) }
 
-        processBandwidth = newBandwidth
+        // Publish on main thread (may be called from background queue)
+        if Thread.isMainThread {
+            processBandwidth = newBandwidth
+        } else {
+            DispatchQueue.main.async { [self] in
+                processBandwidth = newBandwidth
+            }
+        }
     }
 
     func formattedBandwidth(for processName: String) -> String? {
