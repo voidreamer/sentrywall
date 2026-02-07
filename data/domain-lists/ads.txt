@@ -1,61 +1,109 @@
-# Ad-serving domains — curated from EasyList, Steven Black
+# Ad-serving domains — curated from EasyList, Steven Black, AdGuard
 # One domain per line. Subdomains auto-matched via parent lookup.
+# Focus on ad servers and delivery networks (not trackers).
+
+# Google ads
 ads.google.com
-pagead2.googlesyndication.com
-tpc.googlesyndication.com
-ad.doubleclick.net
-stats.g.doubleclick.net
-cm.g.doubleclick.net
-ade.googlesyndication.com
 adservice.google.com
-adclick.g.doubleclick.net
-s0.2mdn.net
-ad.atdmt.com
-ads.yahoo.com
+pagead2.googlesyndication.com
+
+# Meta / Facebook ads
 ads.facebook.com
 an.facebook.com
+pixel.facebook.com
+
+# Microsoft / Bing ads
+ads.msn.com
+adnxs.com
+bingads.microsoft.com
+
+# Amazon ads
+aax-us-iad.amazon.com
+aax-eu.amazon.com
+amazon-adsystem.com
+
+# Social platform ads
 ads.linkedin.com
 ads.twitter.com
 ads.pinterest.com
 ads.reddit.com
 ads.tiktok.com
 ads.snapchat.com
-adserver.unityads.unity3d.com
-ads.inmobi.com
-ads.mopub.com
-ads.admob.com
-serve.popads.net
-static.ads-twitter.com
-ad.turn.com
-ads-api.twitter.com
-creative.ak.fbcdn.net
-pixel.facebook.com
-adsserver.oms.eu
-ads.yap.yahoo.com
-ads-img-aws.y.one.impact-ad.jp
-aax-us-iad.amazon.com
+
+# Mobile ad networks
+adcolony.com
+admob.com
+adswizz.com
+applovin.com
+appsflyer.com
+chartboost.com
+inmobi.com
+ironsrc.com
+mintegral.com
+mopub.com
+startapp.com
+tapjoy.com
+unityads.unity3d.com
+vungle.com
+
+# Programmatic ad servers
 ad-delivery.net
-ad.71i.de
-ad.afy11.net
-ad.sxp.smartclip.net
 ad.yieldmanager.com
 ad4push.com
 adcash.com
-adcolony.com
 addthis.com
 adelement.com
-adform.com
 adform.net
-adhigh.net
 adition.com
 adjust.com
 adkernel.com
-admixer.net
 adnium.com
 adroll.com
-adskeeper.co.uk
-adswizz.com
 adtago.com
-adtech.de
-adtechus.com
-appsflyer.com
+bidvertiser.com
+buysellads.com
+carbonads.com
+clickadu.com
+cpmstar.com
+engageya.com
+ezoic.net
+hilltopads.com
+infolinks.com
+juicyads.com
+media.net
+mediavine.com
+mgid.com
+nativo.com
+popads.net
+popcash.net
+propellerads.com
+revcontent.com
+revenuehits.com
+skimlinks.com
+sovrn.com
+yllix.com
+
+# Video ad networks
+springserve.com
+spotx.tv
+tremor.com
+tremorhub.com
+teads.tv
+videologygroup.com
+vidoomy.com
+vindicosuite.com
+
+# Native ad platforms
+dianomi.com
+plista.com
+postrelease.com
+revcontent.com
+yahoonativeads.com
+
+# Pop-under / redirect ad networks
+adf.ly
+bc.vc
+ouo.io
+sh.st
+shorte.st
+linkbucks.com

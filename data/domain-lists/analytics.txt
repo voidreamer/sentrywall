@@ -1,68 +1,172 @@
-# Analytics domains — curated from disconnect.me, EasyPrivacy
+# Analytics domains — curated from disconnect.me, EasyPrivacy, AdGuard
 # One domain per line. Subdomains auto-matched via parent lookup.
+# Includes web analytics, crash reporting, session replay, A/B testing.
+
+# Google Analytics
 google-analytics.com
 analytics.google.com
-ssl.google-analytics.com
-www.google-analytics.com
+
+# WordPress / Automattic
 stats.wp.com
 pixel.wp.com
+
+# Social platform analytics
 analytics.twitter.com
 analytics.facebook.com
+analytics.tiktok.com
+ct.pinterest.com
+
+# Session replay & heatmaps
 hotjar.com
-static.hotjar.com
-script.hotjar.com
 mouseflow.com
 luckyorange.com
 fullstory.com
-rs.fullstory.com
-cdn.mxpnl.com
-api.mixpanel.com
-cdn.heapanalytics.com
+smartlook.com
+inspectlet.com
+crazyegg.com
+clicktale.net
+sessioncam.com
+decibel.com
+contentsquare.com
+glassbox.com
+heap.io
 heapanalytics.com
-api.amplitude.com
-cdn.amplitude.com
-cdn.segment.com
-api.segment.io
+logrocket.com
+
+# Product analytics
+mixpanel.com
+amplitude.com
+segment.com
+segment.io
 segmentio.com
-tracking.kissmetrics.com
 kissmetrics.com
-piwik.pro
-matomo.cloud
+pendo.io
+posthog.com
 plausible.io
-analytics.tiktok.com
-bat.bing.com
-clarity.ms
+pirsch.io
+umami.is
+fathom.com
+simpleanalytics.com
+
+# Enterprise analytics / BI
+adobe.com
+omniture.com
+2o7.net
+adobedtm.com
+demdex.net
+omtrdc.net
+sc.omtrdc.net
+
+# A/B testing & experimentation
+optimizely.com
+vwo.com
+launchdarkly.com
+split.io
+abtasty.com
+kameleoon.com
+convert.com
+evolv.ai
+conductrics.com
+
+# Marketing analytics
+hubspot.com
+hs-analytics.net
+hs-scripts.com
+hscollectedforms.net
+marketo.com
+munchkin.marketo.net
+pardot.com
+eloqua.com
+act-on.com
+activecampaign.com
+drip.com
+infusionsoft.com
+klick.com
+
+# Performance monitoring
 newrelic.com
-bam.nr-data.net
-js-agent.newrelic.com
 nr-data.net
-bugsnag.com
+datadoghq.com
+datadoghq.eu
+dynatrace.com
+appdynamics.com
+speedcurve.com
+pingdom.com
+catchpoint.com
+calibreapp.com
+instana.io
+lightstep.com
+
+# Crash reporting & error tracking
 sentry.io
+bugsnag.com
 crashlytics.com
 fabric.io
 app-measurement.com
 firebaselogging-pa.googleapis.com
-settings.crashlytics.com
+raygun.com
+rollbar.com
+airbrake.io
+honeybadger.io
+exceptionless.com
+
+# Consent / privacy management (ironically, these track too)
+onetrust.com
+cookiebot.com
+cookielaw.org
+trustarc.com
+evidon.com
+quantcast.com
+consentmanager.net
+usercentrics.eu
+iubenda.com
+
+# Log management & observability
 logentries.com
 loggly.com
 sumologic.com
-datadoghq.com
-datadoghq.eu
-rum-http-intake.logs.datadoghq.com
-browser-intake-datadoghq.com
-smartlook.com
-inspectlet.com
-crazyegg.com
-quantcast.com
+splunk.com
+elastic.co
+papertrailapp.com
+graylog.org
+
+# Engagement / push analytics
+onesignal.com
+pushwoosh.com
+clevertap.com
+braze.com
+customer.io
+intercom.io
+leanplum.com
+urbanairship.com
+airship.com
+
+# Media measurement
 chartbeat.com
 chartbeat.net
 parsely.com
-srv.clickfunnels.com
-ct.pinterest.com
-snap.licdn.com
-tracking.hubspot.com
-track.hubspot.com
-js.hs-analytics.net
-js.hs-scripts.com
-js.hscollectedforms.net
-t.co
+comscore.com
+imrworldwide.com
+scorecardresearch.com
+nielsen.com
+nielsennetpanel.com
+effectivemeasure.net
+
+# Tag managers (beyond Google)
+ensighten.com
+tealium.com
+tealiumiq.com
+tagcommander.com
+signal.co
+
+# Attribution platforms
+branch.io
+adjust.com
+appsflyer.com
+kochava.com
+singular.net
+tune.com
+
+# Microsoft analytics
+clarity.ms
+bat.bing.com

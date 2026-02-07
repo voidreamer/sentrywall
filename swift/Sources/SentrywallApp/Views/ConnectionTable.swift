@@ -49,6 +49,20 @@ struct ConnectionTable: View {
                     .foregroundStyle(conn.hostname != nil ? .primary : .secondary)
             }
             .width(min: 100, ideal: 180)
+
+            TableColumn("Category") { conn in
+                let category = DomainClassifier.shared.classify(conn.hostname)
+                if category != .unknown {
+                    DomainCategoryTag(category: category)
+                }
+            }
+            .width(min: 60, ideal: 75, max: 90)
+
+            TableColumn("Location") { conn in
+                Text(conn.hasGeoLocation ? conn.locationLabel : "\u{2014}")
+                    .foregroundStyle(conn.hasGeoLocation ? .primary : .secondary)
+            }
+            .width(min: 80, ideal: 120, max: 160)
         } rows: {
             ForEach(vm.selectedProcessConnections) { conn in
                 TableRow(conn)
