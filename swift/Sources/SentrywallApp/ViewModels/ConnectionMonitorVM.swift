@@ -287,10 +287,9 @@ final class ConnectionMonitorVM {
         return connections.first { $0.id == id }
     }
 
-    /// Connections for the currently selected process
+    /// Connections for the currently selected process (respects domain-level sidebar selection)
     var selectedProcessConnections: [Connection] {
-        guard let name = selectedProcessName else { return filteredConnections }
-        return filteredConnections.filter { $0.process.name == name }
+        sidebarFilteredConnections
     }
 
     /// Process names grouped with connection counts, sorted: pinned first, then alphabetical (stable)
@@ -497,7 +496,8 @@ final class ConnectionMonitorVM {
         var counts: [String: Int] = [:]
         for conn in connections {
             guard let host = conn.hostname else { continue }
-            counts[host, default: 0] += 1
+            let base = DomainClassifier.baseDomain(host)
+            counts[base, default: 0] += 1
         }
         return Array(counts.sorted { $0.value > $1.value }
             .map { (domain: $0.key, count: $0.value, category: classifier.classify($0.key)) }
@@ -648,7 +648,7 @@ final class ConnectionMonitorVM {
             // Build domain sub-groups
             var domainCounts: [String: (count: Int, hasDenied: Bool)] = [:]
             for conn in info.conns {
-                let host = conn.hostname ?? conn.remoteIP
+                let host = conn.hostname.map { DomainClassifier.baseDomain($0) } ?? conn.remoteIP
                 let denied = conn.verdict?.action == .Deny
                 if var existing = domainCounts[host] {
                     existing.count += 1
@@ -698,9 +698,13 @@ final class ConnectionMonitorVM {
         case .process(let name):
             return filteredConnections.filter { $0.process.name == name }
         case .domain(let process, let domain):
-            return filteredConnections.filter {
-                $0.process.name == process &&
-                ($0.hostname ?? $0.remoteIP) == domain
+            return filteredConnections.filter { (conn: Connection) -> Bool in
+                guard conn.process.name == process else { return false }
+                if let hostname = conn.hostname {
+                    return DomainClassifier.baseDomain(hostname) == domain
+                } else {
+                    return conn.remoteIP == domain
+                }
             }
         }
     }

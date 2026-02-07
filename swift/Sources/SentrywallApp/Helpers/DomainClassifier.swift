@@ -227,4 +227,57 @@ final class DomainClassifier {
         }
         return domains
     }
+
+    // MARK: - Base Domain Extraction
+
+    /// Two-part TLDs where the registrable domain is three labels deep.
+    private static let twoPartTLDs: Set<String> = [
+        "co.uk", "org.uk", "me.uk", "ac.uk", "net.uk",
+        "co.jp", "or.jp", "ne.jp", "ac.jp",
+        "com.au", "net.au", "org.au", "edu.au",
+        "co.nz", "net.nz", "org.nz",
+        "co.za", "org.za", "web.za",
+        "co.kr", "or.kr", "ne.kr",
+        "co.in", "net.in", "org.in", "ac.in",
+        "com.br", "net.br", "org.br",
+        "com.mx", "org.mx", "net.mx",
+        "com.cn", "net.cn", "org.cn",
+        "com.tw", "net.tw", "org.tw",
+        "com.hk", "net.hk", "org.hk",
+        "com.sg", "net.sg", "org.sg",
+        "co.il", "org.il", "net.il",
+        "co.th", "or.th", "ac.th",
+        "com.ar", "net.ar", "org.ar",
+        "com.tr", "net.tr", "org.tr",
+    ]
+
+    /// Extract the base registered domain from a hostname.
+    /// "gs.apple.com" → "apple.com", "foo.bbc.co.uk" → "bbc.co.uk",
+    /// raw IPs and short hostnames returned unchanged.
+    static func baseDomain(_ hostname: String) -> String {
+        let h = hostname.lowercased()
+
+        // Raw IP (v4 starts with digit, v6 contains colon) – return as-is
+        if let first = h.first, first.isNumber || h.contains(":") {
+            return h
+        }
+
+        let labels = h.split(separator: ".", omittingEmptySubsequences: true).map(String.init)
+
+        // Already ≤2 labels ("apple.com", "localhost") – nothing to strip
+        if labels.count <= 2 { return h }
+
+        // Check for two-part TLD (last two labels)
+        let lastTwo = "\(labels[labels.count - 2]).\(labels[labels.count - 1])"
+        if twoPartTLDs.contains(lastTwo) {
+            // Need at least 3 labels to form a registrable domain
+            if labels.count >= 3 {
+                return "\(labels[labels.count - 3]).\(lastTwo)"
+            }
+            return h
+        }
+
+        // Default: last 2 labels
+        return "\(labels[labels.count - 2]).\(labels[labels.count - 1])"
+    }
 }
