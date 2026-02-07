@@ -11,6 +11,8 @@ jobs:
   build:
     name: Build
     uses: ./.github/workflows/build-macos.yml
+    secrets:
+      MAXMIND_LICENSE_KEY: ${{ secrets.MAXMIND_LICENSE_KEY }}
 
   release:
     name: Create Release
