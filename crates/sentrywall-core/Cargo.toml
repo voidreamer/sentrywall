@@ -4,7 +4,6 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-libproc = "0.14"
 sysinfo = "0.38"
 tokio = { workspace = true }
 serde = { workspace = true }
@@ -14,6 +13,9 @@ chrono = { workspace = true }
 dns-lookup = "2"
 libc = "0.2"
 maxminddb = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libproc = "0.14"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util", "macros"] }

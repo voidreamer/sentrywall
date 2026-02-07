@@ -32,6 +32,7 @@ impl BandwidthSampler {
     }
 
     /// Read current cumulative byte counts from all non-loopback AF_LINK interfaces.
+    #[cfg(target_os = "macos")]
     fn read_interface_stats() -> (u64, u64) {
         let mut total_in: u64 = 0;
         let mut total_out: u64 = 0;
@@ -69,6 +70,11 @@ impl BandwidthSampler {
         }
 
         (total_in, total_out)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn read_interface_stats() -> (u64, u64) {
+        (0, 0)
     }
 
     /// Take a bandwidth sample. The first call returns zero rates (baseline).
