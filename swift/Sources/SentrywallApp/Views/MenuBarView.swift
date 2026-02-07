@@ -139,17 +139,17 @@ struct MenuBarView: View {
 
             Button("Manage Rules...") {
                 openWindow(id: "rules")
-                activateApp()
+                activateApp(windowTitle: "Rules")
             }
 
             Button("Preferences...") {
                 openWindow(id: "preferences")
-                activateApp()
+                activateApp(windowTitle: "Preferences")
             }
 
             Button("About Sentrywall") {
                 openWindow(id: "about")
-                activateApp()
+                activateApp(windowTitle: "About Sentrywall")
             }
 
             if updater.updateAvailable {
@@ -173,13 +173,19 @@ struct MenuBarView: View {
         .frame(width: 280)
     }
 
-    private func activateApp() {
+    private func activateApp(windowTitle: String? = nil) {
         // MenuBarExtra windows don't auto-activate the app; force it
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             NSApplication.shared.setActivationPolicy(.regular)
             NSApplication.shared.activate(ignoringOtherApps: true)
-            // Make the most recently ordered window key so text fields work
-            NSApplication.shared.windows.first(where: { $0.isVisible && !$0.title.isEmpty })?.makeKeyAndOrderFront(nil)
+            // Find the target window by title, falling back to the most recently created
+            let target: NSWindow?
+            if let title = windowTitle {
+                target = NSApplication.shared.windows.first(where: { $0.isVisible && $0.title == title })
+            } else {
+                target = NSApplication.shared.windows.last(where: { $0.isVisible && !$0.title.isEmpty })
+            }
+            target?.makeKeyAndOrderFront(nil)
         }
     }
 

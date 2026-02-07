@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct SentrywallApp: App {
+    @Environment(\.openWindow) private var openWindow
     @State private var vm = ConnectionMonitorVM.shared
     @State private var showOnboarding = !UserDefaults.standard.bool(forKey: "onboardingComplete")
     @State private var licenseManager = LicenseManager.shared
@@ -35,7 +36,7 @@ struct SentrywallApp: App {
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About Sentrywall") {
-                    openAboutWindow()
+                    openWindow(id: "about")
                 }
             }
             CommandGroup(after: .appSettings) {
@@ -76,7 +77,4 @@ struct SentrywallApp: App {
         .menuBarExtraStyle(.window)
     }
 
-    private func openAboutWindow() {
-        NSApp.sendAction(Selector(("showAboutPanel:")), to: nil, from: nil)
-    }
 }
