@@ -13,6 +13,12 @@ use crate::platform::{ConnectionScanner, RawConnection};
 
 pub struct MacOSConnectionScanner;
 
+impl Default for MacOSConnectionScanner {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MacOSConnectionScanner {
     pub fn new() -> Self {
         Self
@@ -63,7 +69,7 @@ impl ConnectionScanner for MacOSConnectionScanner {
                     }
                     SocketInfoKind::In => {
                         // UDP socket — In kind with IPPROTO_UDP
-                        if socket_info.psi.soi_protocol == libc::IPPROTO_UDP as i32 {
+                        if socket_info.psi.soi_protocol == libc::IPPROTO_UDP {
                             if let Some(conn) = parse_udp_connection(pid, &socket_info) {
                                 connections.push(conn);
                             }
@@ -146,6 +152,39 @@ fn socket_addr_from_in_info(in_info: &InSockInfo, local: bool) -> Option<SocketA
     };
 
     Some(SocketAddr::new(ip, port as u16))
+}
+
+/// Returns per-process network bytes (rx, tx) using `proc_pid_rusage()`.
+/// These are cumulative bytes since process start.
+pub fn process_network_bytes(pid: i32) -> Option<(u64, u64)> {
+    // RUSAGE_INFO_V4 = 4
+    const RUSAGE_INFO_V4: i32 = 4;
+
+    // rusage_info_v4 is large (~296 bytes); we only need the network fields.
+    // Network RX is at offset 200 bytes, TX at 208 bytes in rusage_info_v4.
+    // We allocate the full struct as zeroed bytes and read the fields.
+    #[repr(C)]
+    struct RusageInfoV4 {
+        _padding: [u8; 200],
+        ri_network_rx_bytes: u64, // offset 200
+        ri_network_tx_bytes: u64, // offset 208
+        _rest: [u8; 80],          // remaining fields up to ~296 bytes total
+    }
+
+    let mut info: RusageInfoV4 = unsafe { std::mem::zeroed() };
+    let ret = unsafe {
+        libc::proc_pid_rusage(
+            pid,
+            RUSAGE_INFO_V4,
+            &mut info as *mut RusageInfoV4 as *mut libc::rusage_info_t,
+        )
+    };
+
+    if ret == 0 {
+        Some((info.ri_network_rx_bytes, info.ri_network_tx_bytes))
+    } else {
+        None
+    }
 }
 
 fn tcp_state_from_raw(state: u32) -> ConnectionState {

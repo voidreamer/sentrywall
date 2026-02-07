@@ -23,6 +23,8 @@ struct SentrywallApp: App {
                     NotificationManager.shared.requestPermission()
                     // Check license/trial
                     licenseManager.checkOnLaunch()
+                    // Refresh blocklist subscriptions if needed
+                    Task { await BlocklistManager.shared.refreshIfNeeded() }
                 }
                 .onDisappear { vm.stopMonitor() }
                 .sheet(isPresented: $showOnboarding) {
@@ -54,6 +56,15 @@ struct SentrywallApp: App {
         Window("Preferences", id: "preferences") {
             PreferencesView()
                 .environment(vm)
+        }
+
+        Window("Timeline", id: "timeline") {
+            TimelineView()
+                .environment(vm)
+        }
+
+        Window("Blocklists", id: "blocklists") {
+            BlocklistSubscriptionsView()
         }
 
         Window("About Sentrywall", id: "about") {

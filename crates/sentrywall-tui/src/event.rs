@@ -47,10 +47,7 @@ impl EventHandler {
         let tx_monitor = tx.clone();
         tokio::spawn(async move {
             while let Some(event) = event_rx.recv().await {
-                if tx_monitor
-                    .send(AppEvent::ConnectionEvent(event))
-                    .is_err()
-                {
+                if tx_monitor.send(AppEvent::ConnectionEvent(event)).is_err() {
                     return;
                 }
             }

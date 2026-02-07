@@ -26,6 +26,11 @@ struct StatisticsPanel: View {
 
                 Divider()
 
+                // Top Processes by Bandwidth
+                topBandwidthSection
+
+                Divider()
+
                 // Bandwidth
                 bandwidthSection
             }
@@ -157,6 +162,45 @@ struct StatisticsPanel: View {
 
             if vm.topDomains.isEmpty {
                 Text("No domains resolved")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    // MARK: - Top Bandwidth
+
+    private var topBandwidthSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Top by Bandwidth")
+                .font(.headline)
+
+            let topBw = PerAppBandwidth.shared.topProcessesByBandwidth()
+            ForEach(topBw, id: \.name) { entry in
+                HStack(spacing: 8) {
+                    AppIconCache.shared.swiftUIIcon(
+                        for: vm.connections.first(where: { $0.process.name == entry.name })?.process.exe_path,
+                        size: 16
+                    )
+
+                    Text(entry.name)
+                        .font(.system(size: 12))
+                        .lineLimit(1)
+
+                    Spacer()
+
+                    Text("\u{2193}\(ConnectionMonitorVM.formatBytes(entry.rx))")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.blue)
+
+                    Text("\u{2191}\(ConnectionMonitorVM.formatBytes(entry.tx))")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.pink)
+                }
+            }
+
+            if topBw.isEmpty {
+                Text("No bandwidth data")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

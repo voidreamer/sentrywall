@@ -1,0 +1,33 @@
+name: macOS Build
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    tags: ["v*"]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build macOS App
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build Rust staticlib
+        run: cargo build -p sentrywall-gui --release
+
+      - name: Build app bundle
+        run: bash swift/build-gui.sh release
+
+      - name: Upload app bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sentrywall.app
+          path: target/release/Sentrywall.app

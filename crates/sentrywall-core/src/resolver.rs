@@ -10,6 +10,12 @@ pub struct DnsResolver {
     cache: Arc<RwLock<HashMap<IpAddr, Option<String>>>>,
 }
 
+impl Default for DnsResolver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl DnsResolver {
     pub fn new() -> Self {
         Self {
@@ -36,12 +42,10 @@ impl DnsResolver {
         // Spawn background lookup
         let cache = self.cache.clone();
         tokio::spawn(async move {
-            let result = tokio::task::spawn_blocking(move || {
-                dns_lookup::lookup_addr(&addr).ok()
-            })
-            .await
-            .ok()
-            .flatten();
+            let result = tokio::task::spawn_blocking(move || dns_lookup::lookup_addr(&addr).ok())
+                .await
+                .ok()
+                .flatten();
 
             trace!("resolved {} -> {:?}", addr, result);
             let mut cache = cache.write().await;

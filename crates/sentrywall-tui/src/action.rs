@@ -2,6 +2,7 @@ use sentrywall_core::{Connection, ConnectionEvent};
 
 /// Events coming into the app from external sources.
 #[derive(Debug)]
+#[allow(clippy::large_enum_variant)]
 pub enum AppEvent {
     /// A connection event from the monitor.
     ConnectionEvent(ConnectionEvent),
@@ -12,6 +13,7 @@ pub enum AppEvent {
     /// A crossterm key event.
     Key(crossterm::event::KeyEvent),
     /// Terminal resize.
+    #[allow(dead_code)]
     Resize(u16, u16),
 }
 

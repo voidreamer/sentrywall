@@ -86,7 +86,11 @@ impl GeoIpResolver {
 
         // Synchronous lookup (local file, fast)
         let result = self.do_lookup(addr);
-        trace!("geoip {} -> {:?}", addr, result.as_ref().map(|g| &g.country));
+        trace!(
+            "geoip {} -> {:?}",
+            addr,
+            result.as_ref().map(|g| &g.country)
+        );
 
         let mut cache = self.cache.write().await;
         // Evict entire cache when it exceeds the bound to prevent unbounded growth.
@@ -147,9 +151,7 @@ impl GeoIpResolver {
                     || ip.is_broadcast()
                     || ip.is_unspecified()
             }
-            IpAddr::V6(ip) => {
-                ip.is_loopback() || ip.is_multicast() || ip.is_unspecified()
-            }
+            IpAddr::V6(ip) => ip.is_loopback() || ip.is_multicast() || ip.is_unspecified(),
         }
     }
 }

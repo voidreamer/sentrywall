@@ -34,7 +34,11 @@ impl Rule {
             return false;
         }
 
-        if !match_host(&self.remote_host, conn.remote_ip, conn.remote_hostname.as_deref()) {
+        if !match_host(
+            &self.remote_host,
+            conn.remote_ip,
+            conn.remote_hostname.as_deref(),
+        ) {
             return false;
         }
 
@@ -59,7 +63,7 @@ fn match_process(matcher: &ProcessMatcher, name: &str, exe_path: Option<&str>) -
         ProcessMatcher::Any => true,
         ProcessMatcher::Name(pattern) => glob_match::glob_match(pattern, name),
         ProcessMatcher::Path(pattern) => {
-            exe_path.map_or(false, |p| glob_match::glob_match(pattern, p))
+            exe_path.is_some_and(|p| glob_match::glob_match(pattern, p))
         }
     }
 }
@@ -68,7 +72,7 @@ fn match_host(matcher: &HostMatcher, ip: IpAddr, hostname: Option<&str>) -> bool
     match matcher {
         HostMatcher::Any => true,
         HostMatcher::Hostname(pattern) => {
-            hostname.map_or(false, |h| glob_match::glob_match(pattern, h))
+            hostname.is_some_and(|h| glob_match::glob_match(pattern, h))
         }
         HostMatcher::Ip(addr) => ip == *addr,
         HostMatcher::Cidr(net) => net.contains(&ip),
@@ -86,7 +90,7 @@ fn match_port(matcher: &PortMatcher, port: u16) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rule::{RuleAction, Rule};
+    use crate::rule::{Rule, RuleAction};
     use std::net::{IpAddr, Ipv4Addr};
 
     fn test_conn() -> ConnectionInfo {

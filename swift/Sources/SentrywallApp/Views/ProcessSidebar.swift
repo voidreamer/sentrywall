@@ -116,27 +116,36 @@ struct ProcessSidebar: View {
 
     private func processRowLabel(_ group: ConnectionMonitorVM.ProcessGroup) -> some View {
         Label {
-            HStack {
-                Text(group.name)
-                    .lineLimit(1)
-                Spacer()
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(group.name)
+                        .lineLimit(1)
+                    Spacer()
 
-                // Category summary badges
-                let categories = categorySummary(for: group)
-                if !categories.isEmpty {
-                    HStack(spacing: 2) {
-                        ForEach(categories, id: \.category) { item in
-                            Circle()
-                                .fill(item.category.color)
-                                .frame(width: 6, height: 6)
-                                .help("\(item.count) \(item.category.label)")
+                    // Category summary badges
+                    let categories = categorySummary(for: group)
+                    if !categories.isEmpty {
+                        HStack(spacing: 2) {
+                            ForEach(categories, id: \.category) { item in
+                                Circle()
+                                    .fill(item.category.color)
+                                    .frame(width: 6, height: 6)
+                                    .help("\(item.count) \(item.category.label)")
+                            }
                         }
                     }
+
+                    Text("\(group.connectionCount)")
+                        .foregroundStyle(.secondary)
+                        .font(.caption)
                 }
 
-                Text("\(group.connectionCount)")
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
+                // Per-process bandwidth
+                if let bw = PerAppBandwidth.shared.formattedBandwidth(for: group.name) {
+                    Text(bw)
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
             }
         } icon: {
             if group.pinned {

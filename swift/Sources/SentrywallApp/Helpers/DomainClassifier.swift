@@ -126,8 +126,12 @@ final class DomainClassifier {
         "localhost", "local",
     ]
 
+    // Subscription-loaded domains (keyed by category)
+    private var subscriptionDomains: [DomainCategory: Set<String>] = [:]
+
     private init() {
         loadBundledLists()
+        reloadSubscriptions()
     }
 
     // MARK: - Classification
@@ -146,7 +150,24 @@ final class DomainClassifier {
         if matchesDomainSet(hostname, in: cloudDomains) { return .cloud }
         if matchesDomainSet(hostname, in: systemDomains) { return .system }
 
+        // Check subscription-loaded domains
+        for (category, domains) in subscriptionDomains {
+            if matchesDomainSet(hostname, in: domains) { return category }
+        }
+
         return .unknown
+    }
+
+    // MARK: - Subscriptions
+
+    func reloadSubscriptions() {
+        var newSubs: [DomainCategory: Set<String>] = [:]
+        for (fileURL, category) in BlocklistManager.shared.enabledListFiles {
+            guard let content = try? String(contentsOf: fileURL, encoding: .utf8) else { continue }
+            let domains = parseDomainList(content)
+            newSubs[category, default: []].formUnion(domains)
+        }
+        subscriptionDomains = newSubs
     }
 
     // MARK: - Domain Matching

@@ -68,9 +68,7 @@ impl Theme {
     }
 
     pub fn paused() -> Style {
-        Style::default()
-            .fg(Color::Red)
-            .add_modifier(Modifier::BOLD)
+        Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)
     }
 
     pub fn dim() -> Style {

@@ -10,6 +10,12 @@ pub struct ConnectionDiffer {
     previous: HashMap<ConnectionId, Connection>,
 }
 
+impl Default for ConnectionDiffer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ConnectionDiffer {
     pub fn new() -> Self {
         Self {

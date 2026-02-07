@@ -41,6 +41,10 @@ mod ffi {
         fn set_default_policy(&self, allow: bool);
         fn get_default_policy(&self) -> bool;
 
+        // Per-process bandwidth
+        #[swift_bridge(associated_to = MonitorHandle)]
+        fn process_network_bytes(pid: i32) -> String;
+
         // License management
         #[swift_bridge(associated_to = MonitorHandle)]
         fn validate_license(key: String) -> String;
@@ -203,16 +207,14 @@ impl MonitorHandle {
     }
 
     fn create_rule_from_connection(&self, connection_json: String) -> String {
-        let conn: sentrywall_core::connection::Connection = match serde_json::from_str(&connection_json) {
-            Ok(c) => c,
-            Err(e) => return format!("{{\"error\":\"{}\"}}", e),
-        };
+        let conn: sentrywall_core::connection::Connection =
+            match serde_json::from_str(&connection_json) {
+                Ok(c) => c,
+                Err(e) => return format!("{{\"error\":\"{}\"}}", e),
+            };
 
         let info = convert::to_connection_info(&conn);
-        let mut rule = Rule::new(
-            format!("Rule for {}", conn.process.name),
-            RuleAction::Deny,
-        );
+        let mut rule = Rule::new(format!("Rule for {}", conn.process.name), RuleAction::Deny);
         rule.process = sentrywall_rules::ProcessMatcher::Name(conn.process.name.clone());
 
         if let Some(hostname) = &conn.hostname {
@@ -262,6 +264,22 @@ impl MonitorHandle {
         match license::activate_license(&key) {
             Ok(info) => serde_json::to_string(&info).unwrap_or_else(|_| "{}".into()),
             Err(e) => format!("{{\"error\":\"{}\"}}", e),
+        }
+    }
+
+    fn process_network_bytes(pid: i32) -> String {
+        #[cfg(target_os = "macos")]
+        {
+            use sentrywall_core::platform::macos;
+            match macos::process_network_bytes(pid) {
+                Some((rx, tx)) => format!("{{\"rx\":{},\"tx\":{}}}", rx, tx),
+                None => "null".to_string(),
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = pid;
+            "null".to_string()
         }
     }
 
@@ -336,8 +354,7 @@ async fn run_monitor(
                 if jc.verdict.action == RuleAction::Deny {
                     let key = format!(
                         "{}:{}",
-                        jc.connection.process.name,
-                        jc.connection.id.remote_addr
+                        jc.connection.process.name, jc.connection.id.remote_addr
                     );
                     if notified_blocked.insert(key) {
                         if let Ok(json) = serde_json::to_string(jc) {

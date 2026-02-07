@@ -5,6 +5,14 @@ struct RuleListView: View {
     @State private var showEditor = false
     @State private var editingRule: FirewallRule? = nil
     @State private var selectedRuleId: String? = nil
+    @State private var importConfirmation: ImportConfirmation? = nil
+
+    struct ImportConfirmation: Identifiable {
+        let id = UUID()
+        let rules: [FirewallRule]
+        let newCount: Int
+        let skipCount: Int
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -77,6 +85,23 @@ struct RuleListView: View {
                 .help("Delete selected rule")
                 .disabled(selectedRuleId == nil)
             }
+            ToolbarItem(placement: .automatic) {
+                Button {
+                    exportRules()
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .help("Export rules")
+                .disabled(vm.rules.isEmpty)
+            }
+            ToolbarItem(placement: .automatic) {
+                Button {
+                    importRules()
+                } label: {
+                    Image(systemName: "square.and.arrow.down")
+                }
+                .help("Import rules")
+            }
         }
         .onDeleteCommand {
             deleteSelectedRule()
@@ -84,6 +109,28 @@ struct RuleListView: View {
         .sheet(isPresented: $showEditor) {
             RuleEditorSheet(existingRule: editingRule)
                 .environment(vm)
+        }
+        .sheet(item: $importConfirmation) { confirmation in
+            VStack(spacing: 16) {
+                Text("Import Rules")
+                    .font(.headline)
+                Text("\(confirmation.newCount) new rules will be added.\n\(confirmation.skipCount) duplicates will be skipped.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                HStack {
+                    Button("Cancel") {
+                        importConfirmation = nil
+                    }
+                    .keyboardShortcut(.cancelAction)
+                    Button("Import") {
+                        vm.importRules(confirmation.rules)
+                        importConfirmation = nil
+                    }
+                    .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(24)
+            .frame(minWidth: 300)
         }
         .navigationTitle("Rules")
         .frame(minWidth: 500, minHeight: 300)
@@ -93,5 +140,38 @@ struct RuleListView: View {
         guard let id = selectedRuleId else { return }
         vm.removeRule(id: id)
         selectedRuleId = nil
+    }
+
+    private func exportRules() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "sentrywall-rules.sentryrules"
+        panel.title = "Export Rules"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try RuleExporter.exportRules(vm.rules, to: url)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    private func importRules() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.title = "Import Rules"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let imported = try RuleExporter.importRules(from: url)
+            let existingNames = Set(vm.rules.map { $0.name })
+            let newRules = imported.filter { !existingNames.contains($0.name) }
+            let skipCount = imported.count - newRules.count
+            importConfirmation = ImportConfirmation(
+                rules: newRules,
+                newCount: newRules.count,
+                skipCount: skipCount
+            )
+        } catch {
+            NSAlert(error: error).runModal()
+        }
     }
 }

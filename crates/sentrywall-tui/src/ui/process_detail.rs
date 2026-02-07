@@ -25,7 +25,11 @@ pub fn draw(f: &mut Frame, state: &AppState) {
     f.render_widget(Clear, area);
 
     let chunks = Layout::default()
-        .constraints([Constraint::Length(4), Constraint::Min(5), Constraint::Length(1)])
+        .constraints([
+            Constraint::Length(4),
+            Constraint::Min(5),
+            Constraint::Length(1),
+        ])
         .margin(1)
         .split(area);
 
@@ -84,15 +88,16 @@ pub fn draw(f: &mut Frame, state: &AppState) {
         ],
     )
     .header(header)
-    .block(Block::default().borders(Borders::ALL).border_style(Theme::dim()));
+    .block(
+        Block::default()
+            .borders(Borders::ALL)
+            .border_style(Theme::dim()),
+    );
 
     f.render_widget(table, chunks[1]);
 
     // Footer hint
-    let hint = Paragraph::new(Span::styled(
-        " Press Esc/Enter/q to close",
-        Theme::dim(),
-    ));
+    let hint = Paragraph::new(Span::styled(" Press Esc/Enter/q to close", Theme::dim()));
     f.render_widget(hint, chunks[2]);
 }
 

@@ -104,6 +104,8 @@ final class ConnectionMonitorVM {
 
     func updateSnapshot(_ snapshot: [Connection]) {
         connections = snapshot
+        // Sample per-process bandwidth on each snapshot
+        PerAppBandwidth.shared.sample(snapshot)
         // Defer selection cleanup to next run-loop tick to break re-entrant cascade
         DispatchQueue.main.async { [self] in
             if let name = selectedProcessName,
@@ -159,6 +161,7 @@ final class ConnectionMonitorVM {
         if events.count > Self.maxEvents {
             events.removeLast(events.count - Self.maxEvents)
         }
+        TimelineStore.shared.recordEvent(event, classifier: classifier)
     }
 
     func addBandwidthSample(_ sample: BandwidthSample) {
@@ -202,6 +205,29 @@ final class ConnectionMonitorVM {
 
     func updateRule(_ json: String) {
         _ = monitor?.update_rule_json(json)
+    }
+
+    func importRules(_ rules: [FirewallRule]) {
+        for rule in rules {
+            // Assign new IDs to avoid collisions
+            var imported = rule
+            imported = FirewallRule(
+                id: UUID().uuidString,
+                name: rule.name,
+                enabled: rule.enabled,
+                action: rule.action,
+                process: rule.process,
+                remote_host: rule.remote_host,
+                remote_port: rule.remote_port,
+                protocol: rule.protocol,
+                created_at: ISO8601DateFormatter().string(from: Date()),
+                notes: rule.notes
+            )
+            if let data = try? JSONEncoder().encode(imported),
+               let json = String(data: data, encoding: .utf8) {
+                addRule(json)
+            }
+        }
     }
 
     func setDefaultPolicy(allow: Bool) {

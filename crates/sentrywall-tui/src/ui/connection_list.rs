@@ -11,16 +11,24 @@ use crate::theme::Theme;
 pub fn draw(f: &mut Frame, state: &AppState, area: Rect) {
     let is_active = state.active_view == View::ConnectionList;
 
-    let header_cells = ["PID", "Process", "Proto", "Local Addr", "Remote Addr", "State", "Hostname"]
-        .iter()
-        .map(|h| {
-            let style = if state.sort_column.label() == *h {
-                Theme::header().add_modifier(Modifier::UNDERLINED)
-            } else {
-                Theme::header()
-            };
-            Cell::from(Text::from(*h)).style(style)
-        });
+    let header_cells = [
+        "PID",
+        "Process",
+        "Proto",
+        "Local Addr",
+        "Remote Addr",
+        "State",
+        "Hostname",
+    ]
+    .iter()
+    .map(|h| {
+        let style = if state.sort_column.label() == *h {
+            Theme::header().add_modifier(Modifier::UNDERLINED)
+        } else {
+            Theme::header()
+        };
+        Cell::from(Text::from(*h)).style(style)
+    });
 
     let header = Row::new(header_cells).height(1);
 
@@ -73,7 +81,7 @@ pub fn draw(f: &mut Frame, state: &AppState, area: Rect) {
             Constraint::Length(22), // Local Addr
             Constraint::Length(22), // Remote Addr
             Constraint::Length(12), // State
-            Constraint::Min(15),   // Hostname
+            Constraint::Min(15),    // Hostname
         ],
     )
     .header(header)

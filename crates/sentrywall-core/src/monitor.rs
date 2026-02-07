@@ -214,8 +214,11 @@ mod tests {
 
         // Should have at least an Opened event
         assert!(
-            events.iter().any(|e| matches!(e, ConnectionEvent::Opened { .. })),
-            "expected Opened event, got {:?}", events
+            events
+                .iter()
+                .any(|e| matches!(e, ConnectionEvent::Opened { .. })),
+            "expected Opened event, got {:?}",
+            events
         );
     }
 }

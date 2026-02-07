@@ -13,7 +13,7 @@ pub fn draw(f: &mut Frame, state: &AppState) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(1),  // title bar
+            Constraint::Length(1), // title bar
             Constraint::Min(10),   // main content (connections table)
             Constraint::Length(8), // event log
             Constraint::Length(1), // status bar
@@ -77,7 +77,11 @@ fn draw_title_bar(f: &mut Frame, state: &AppState, area: Rect) {
 
     spans.push(Span::raw("  "));
     spans.push(Span::styled(
-        format!("Sort: {} {}", state.sort_column.label(), if state.sort_ascending { "↑" } else { "↓" }),
+        format!(
+            "Sort: {} {}",
+            state.sort_column.label(),
+            if state.sort_ascending { "↑" } else { "↓" }
+        ),
         Theme::dim(),
     ));
 

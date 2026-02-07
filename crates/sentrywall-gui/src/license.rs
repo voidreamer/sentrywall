@@ -58,8 +58,7 @@ pub fn validate_license_key(key: &str) -> Result<LicenseInfo, String> {
 
     let mut key_bytes = [0u8; PUBLIC_KEY_LENGTH];
     key_bytes.copy_from_slice(&pub_key_bytes);
-    let verifying_key =
-        VerifyingKey::from_bytes(&key_bytes).map_err(|_| "Invalid public key")?;
+    let verifying_key = VerifyingKey::from_bytes(&key_bytes).map_err(|_| "Invalid public key")?;
 
     if sig_bytes.len() != SIGNATURE_LENGTH {
         return Err("Invalid signature length".into());
@@ -232,7 +231,12 @@ fn get_user_default(key: &str) -> Option<String> {
         let buf_size = (len * 4) + 1; // UTF-8 can be up to 4 bytes per character
         let mut buf = vec![0u8; buf_size as usize];
 
-        let ok = CFStringGetCString(cf_value, buf.as_mut_ptr(), buf_size, K_CF_STRING_ENCODING_UTF8);
+        let ok = CFStringGetCString(
+            cf_value,
+            buf.as_mut_ptr(),
+            buf_size,
+            K_CF_STRING_ENCODING_UTF8,
+        );
         CFRelease(cf_value);
 
         if ok {

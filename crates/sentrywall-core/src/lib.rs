@@ -13,7 +13,7 @@ pub use bandwidth::{BandwidthSample, BandwidthSampler};
 pub use connection::*;
 pub use error::SentrywallError;
 pub use event::ConnectionEvent;
+pub use geoip::{GeoIpResolver, GeoLocation};
 pub use monitor::ConnectionMonitor;
 pub use process::ProcessInfo;
-pub use geoip::{GeoIpResolver, GeoLocation};
 pub use resolver::DnsResolver;

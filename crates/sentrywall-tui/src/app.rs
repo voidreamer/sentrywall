@@ -38,6 +38,7 @@ impl SortColumn {
         }
     }
 
+    #[allow(dead_code)]
     pub fn prev(self) -> Self {
         match self {
             SortColumn::Pid => SortColumn::Hostname,
@@ -267,8 +268,7 @@ impl AppState {
                 AppAction::Render
             }
             KeyCode::Enter => {
-                if self.active_view == View::ConnectionList
-                    && !self.filtered_connections.is_empty()
+                if self.active_view == View::ConnectionList && !self.filtered_connections.is_empty()
                 {
                     self.show_detail = true;
                 }
@@ -354,16 +354,16 @@ impl AppState {
                 SortColumn::Pid => a.process.pid.cmp(&b.process.pid),
                 SortColumn::Process => a.process.name.cmp(&b.process.name),
                 SortColumn::Protocol => a.id.protocol.cmp(&b.id.protocol),
-                SortColumn::LocalAddr => a
-                    .id
-                    .local_addr
-                    .to_string()
-                    .cmp(&b.id.local_addr.to_string()),
-                SortColumn::RemoteAddr => a
-                    .id
-                    .remote_addr
-                    .to_string()
-                    .cmp(&b.id.remote_addr.to_string()),
+                SortColumn::LocalAddr => {
+                    a.id.local_addr
+                        .to_string()
+                        .cmp(&b.id.local_addr.to_string())
+                }
+                SortColumn::RemoteAddr => {
+                    a.id.remote_addr
+                        .to_string()
+                        .cmp(&b.id.remote_addr.to_string())
+                }
                 SortColumn::State => a.state.to_string().cmp(&b.state.to_string()),
                 SortColumn::Hostname => {
                     let ha = a.hostname.as_deref().unwrap_or("");
@@ -382,9 +382,7 @@ impl AppState {
 
         // Clamp selection
         if !self.filtered_connections.is_empty() {
-            self.selected_index = self
-                .selected_index
-                .min(self.filtered_connections.len() - 1);
+            self.selected_index = self.selected_index.min(self.filtered_connections.len() - 1);
         } else {
             self.selected_index = 0;
         }
@@ -394,4 +392,3 @@ impl AppState {
         self.filtered_connections.get(self.selected_index)
     }
 }
-

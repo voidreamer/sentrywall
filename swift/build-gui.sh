@@ -98,6 +98,7 @@ swiftc \
     -framework NetworkExtension \
     -framework SystemExtensions \
     -framework ServiceManagement \
+    -lsqlite3 \
     -o "$APP_OUTPUT" \
     -parse-as-library \
     -Osize

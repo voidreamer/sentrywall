@@ -23,7 +23,10 @@ pub fn default_rules_path() -> PathBuf {
 
 pub fn load_rules(path: &Path) -> Result<Vec<Rule>> {
     if !path.exists() {
-        tracing::info!("rules file not found at {}, starting with empty rules", path.display());
+        tracing::info!(
+            "rules file not found at {}, starting with empty rules",
+            path.display()
+        );
         return Ok(Vec::new());
     }
 

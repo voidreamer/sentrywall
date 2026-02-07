@@ -59,7 +59,10 @@ fn format_event(event: &ConnectionEvent) -> Line<'static> {
         ConnectionEvent::Closed { id, process, .. } => Line::from(vec![
             Span::styled(format!("[{}] ", time), Theme::dim()),
             Span::styled("CLOSE ", Theme::event_close()),
-            Span::raw(format!("{} {} → {}", process.name, id.protocol, id.remote_addr)),
+            Span::raw(format!(
+                "{} {} → {}",
+                process.name, id.protocol, id.remote_addr
+            )),
         ]),
         ConnectionEvent::StateChanged {
             id,
