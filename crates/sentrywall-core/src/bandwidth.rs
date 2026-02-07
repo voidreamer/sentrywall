@@ -1,5 +1,3 @@
-use std::ptr;
-
 use serde::{Deserialize, Serialize};
 
 /// A single bandwidth sample with absolute byte counts and computed rates.
@@ -38,7 +36,7 @@ impl BandwidthSampler {
         let mut total_out: u64 = 0;
 
         unsafe {
-            let mut ifap: *mut libc::ifaddrs = ptr::null_mut();
+            let mut ifap: *mut libc::ifaddrs = std::ptr::null_mut();
             if libc::getifaddrs(&mut ifap) != 0 {
                 return (0, 0);
             }
