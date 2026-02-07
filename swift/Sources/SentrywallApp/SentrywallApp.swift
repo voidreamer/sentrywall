@@ -53,6 +53,7 @@ struct SentrywallApp: App {
 
         Window("Preferences", id: "preferences") {
             PreferencesView()
+                .environment(vm)
         }
 
         Window("About Sentrywall", id: "about") {
@@ -62,6 +63,7 @@ struct SentrywallApp: App {
 
         Settings {
             PreferencesView()
+                .environment(vm)
         }
 
         MenuBarExtra {
