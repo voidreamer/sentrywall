@@ -111,10 +111,7 @@ struct StatisticsPanel: View {
             let topProcesses = Array(vm.recentActivity.prefix(5))
             ForEach(topProcesses, id: \.name) { entry in
                 HStack(spacing: 8) {
-                    AppIconCache.shared.swiftUIIcon(
-                        for: vm.connections.first(where: { $0.process.name == entry.name })?.process.exe_path,
-                        size: 16
-                    )
+                    AppIconCache.shared.swiftUIIcon(for: entry.exePath, size: 16)
 
                     Text(entry.name)
                         .font(.system(size: 12))

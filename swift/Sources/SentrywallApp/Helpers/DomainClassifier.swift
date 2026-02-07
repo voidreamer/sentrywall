@@ -129,6 +129,9 @@ final class DomainClassifier {
     // Subscription-loaded domains (keyed by category)
     private var subscriptionDomains: [DomainCategory: Set<String>] = [:]
 
+    /// Public accessor for Focus Mode to get the list of social media domains.
+    var socialDomainList: [String] { Array(socialDomains) }
+
     private init() {
         loadBundledLists()
         reloadSubscriptions()

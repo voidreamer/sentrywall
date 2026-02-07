@@ -1,11 +1,54 @@
 import SwiftUI
 
+// MARK: - Firewall Mode Enum (preset combinations)
+
+enum FirewallMode: String, CaseIterable, Identifiable {
+    case monitor    // No protection modes active
+    case shield     // blockTrackers + blockAnalytics ON
+    case lockdown   // blockTrackers + blockAnalytics + strictMode ON
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .monitor: return "Monitor"
+        case .shield: return "Shield"
+        case .lockdown: return "Lockdown"
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .monitor: return "Observe traffic without blocking"
+        case .shield: return "Block trackers and analytics"
+        case .lockdown: return "Default-deny plus tracker blocking"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .monitor: return "eye"
+        case .shield: return "shield.lefthalf.filled"
+        case .lockdown: return "lock.shield"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .monitor: return .green
+        case .shield: return .blue
+        case .lockdown: return .purple
+        }
+    }
+}
+
 // MARK: - Protection Mode Enum
 
 enum ProtectionMode: String, CaseIterable, Identifiable {
     case blockTrackers
     case blockAnalytics
     case strictMode
+    case focusMode
 
     var id: String { rawValue }
 
@@ -14,6 +57,7 @@ enum ProtectionMode: String, CaseIterable, Identifiable {
         case .blockTrackers: return "Block Trackers"
         case .blockAnalytics: return "Block Analytics"
         case .strictMode: return "Strict Mode"
+        case .focusMode: return "Focus Mode"
         }
     }
 
@@ -22,6 +66,7 @@ enum ProtectionMode: String, CaseIterable, Identifiable {
         case .blockTrackers: return "Deny all connections to known tracker and ad domains"
         case .blockAnalytics: return "Deny connections to analytics services"
         case .strictMode: return "Default-deny — only allow explicitly permitted apps"
+        case .focusMode: return "Block social media domains to reduce distractions"
         }
     }
 
@@ -30,6 +75,7 @@ enum ProtectionMode: String, CaseIterable, Identifiable {
         case .blockTrackers: return "eye.slash"
         case .blockAnalytics: return "chart.bar.xaxis"
         case .strictMode: return "lock.shield"
+        case .focusMode: return "moon.fill"
         }
     }
 
@@ -38,6 +84,7 @@ enum ProtectionMode: String, CaseIterable, Identifiable {
         case .blockTrackers: return .red
         case .blockAnalytics: return .orange
         case .strictMode: return .purple
+        case .focusMode: return .indigo
         }
     }
 
@@ -69,7 +116,10 @@ struct ProtectionModesView: View {
 struct ProtectionModeCard: View {
     @Environment(ConnectionMonitorVM.self) private var vm
     let mode: ProtectionMode
-    @State private var isActive: Bool = false
+
+    private var isActive: Bool {
+        vm.isProtectionModeActive(mode)
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -89,9 +139,18 @@ struct ProtectionModeCard: View {
 
             Spacer()
 
-            Toggle("", isOn: $isActive)
-                .toggleStyle(.switch)
-                .labelsHidden()
+            Toggle("", isOn: Binding(
+                get: { isActive },
+                set: { newValue in
+                    if newValue {
+                        vm.applyProtectionMode(mode)
+                    } else {
+                        vm.removeProtectionMode(mode)
+                    }
+                }
+            ))
+            .toggleStyle(.switch)
+            .labelsHidden()
         }
         .padding(10)
         .background(
@@ -102,16 +161,6 @@ struct ProtectionModeCard: View {
             RoundedRectangle(cornerRadius: 8)
                 .strokeBorder(isActive ? mode.color.opacity(0.3) : Color.secondary.opacity(0.2), lineWidth: 1)
         )
-        .onAppear {
-            isActive = vm.isProtectionModeActive(mode)
-        }
-        .onChange(of: isActive) { _, newValue in
-            if newValue {
-                vm.applyProtectionMode(mode)
-            } else {
-                vm.removeProtectionMode(mode)
-            }
-        }
     }
 }
 
@@ -120,15 +169,17 @@ struct ProtectionModeCard: View {
 struct ProtectionModeToggle: View {
     @Environment(ConnectionMonitorVM.self) private var vm
     let mode: ProtectionMode
-    @State private var isActive: Bool = false
+
+    private var isActive: Bool {
+        vm.isProtectionModeActive(mode)
+    }
 
     var body: some View {
         Button {
-            isActive.toggle()
             if isActive {
-                vm.applyProtectionMode(mode)
-            } else {
                 vm.removeProtectionMode(mode)
+            } else {
+                vm.applyProtectionMode(mode)
             }
         } label: {
             HStack(spacing: 6) {
@@ -145,8 +196,5 @@ struct ProtectionModeToggle: View {
             }
         }
         .buttonStyle(.plain)
-        .onAppear {
-            isActive = vm.isProtectionModeActive(mode)
-        }
     }
 }

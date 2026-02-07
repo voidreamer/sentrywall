@@ -4,138 +4,89 @@ struct MenuBarView: View {
     @Environment(ConnectionMonitorVM.self) private var vm
     @Environment(\.openWindow) private var openWindow
 
-    private var license: LicenseManager { LicenseManager.shared }
     private var updater: UpdateChecker { UpdateChecker.shared }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Header: status + pause button
-            HStack {
-                Circle()
-                    .fill(vm.isPaused ? Color.yellow : Color.green)
-                    .frame(width: 8, height: 8)
-                Text(vm.isPaused ? "Paused" : "Monitoring")
-                    .font(.headline)
-                Spacer()
-                Button {
-                    vm.togglePause()
-                } label: {
-                    Image(systemName: vm.isPaused ? "play.fill" : "pause.fill")
-                        .font(.system(size: 14))
-                }
-                .buttonStyle(.plain)
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            // Mode selector
+            modeSelector
 
-            // License status
-            HStack(spacing: 4) {
-                Circle()
-                    .fill(licenseStatusColor)
-                    .frame(width: 6, height: 6)
-                Text(license.statusText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            // Current speed
-            HStack(spacing: 16) {
-                Label(vm.formattedDownSpeed, systemImage: "arrow.down")
-                    .foregroundStyle(.blue)
-                Label(vm.formattedUpSpeed, systemImage: "arrow.up")
-                    .foregroundStyle(.pink)
-            }
-            .font(.system(size: 13, weight: .medium, design: .monospaced))
-
-            // Bandwidth chart
-            BandwidthChart(samples: vm.bandwidthHistory)
-
-            // Legend
-            HStack(spacing: 12) {
-                HStack(spacing: 4) {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(Color.blue.opacity(0.8))
-                        .frame(width: 10, height: 10)
-                    Text("Download")
-                }
-                HStack(spacing: 4) {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(Color.pink.opacity(0.8))
-                        .frame(width: 10, height: 10)
-                    Text("Upload")
-                }
-            }
-            .font(.system(size: 10))
-            .foregroundStyle(.secondary)
-
-            Divider()
+            // Bandwidth chart with rate badges
+            BandwidthChart(
+                samples: vm.bandwidthHistory,
+                currentRateIn: vm.currentRateIn,
+                currentRateOut: vm.currentRateOut
+            )
 
             // Recently Denied
-            if !vm.recentlyDenied.isEmpty {
-                Text("Recently Denied")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+            if !deniedGroups.isEmpty {
+                sectionHeader("Recently Denied", icon: "xmark.shield")
 
-                ForEach(Array(vm.recentlyDenied.prefix(5))) { conn in
-                    HStack {
-                        Circle()
-                            .fill(Color.red)
-                            .frame(width: 6, height: 6)
-                        Text(conn.process.name)
+                ForEach(deniedGroups.prefix(4), id: \.name) { group in
+                    HStack(spacing: 6) {
+                        ZStack(alignment: .bottomTrailing) {
+                            AppIconCache.shared.swiftUIIcon(for: group.exePath, size: 18)
+                            Circle()
+                                .fill(Color.red)
+                                .frame(width: 6, height: 6)
+                                .offset(x: 2, y: 2)
+                        }
+                        Text(group.name)
+                            .font(.system(size: 12))
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Spacer()
-                        Text(conn.remoteHost)
+                        Text(group.domain)
+                            .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.tail)
+                            .frame(maxWidth: 100, alignment: .trailing)
                     }
-                    .font(.system(size: 12))
                 }
-
-                Divider()
             }
 
-            // Recent network activity
+            // Active Processes
             if !vm.recentActivity.isEmpty {
-                Text("Recent Network Activity")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                sectionHeader("Active Processes", icon: "app.badge")
 
-                ForEach(vm.recentActivity, id: \.name) { entry in
-                    HStack {
-                        Circle()
-                            .fill(Color.green)
-                            .frame(width: 6, height: 6)
+                ForEach(vm.recentActivity.prefix(6), id: \.name) { entry in
+                    HStack(spacing: 6) {
+                        AppIconCache.shared.swiftUIIcon(for: entry.exePath, size: 18)
                         Text(entry.name)
+                            .font(.system(size: 12))
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Spacer()
                         Text("\(entry.count)")
+                            .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(.secondary)
-                            .font(.system(.body, design: .monospaced))
                     }
-                    .font(.system(size: 12))
                 }
-
-                Divider()
             }
 
             // Connection summary
-            Text("\(vm.totalCount) connections (\(vm.tcpCount)T/\(vm.udpCount)U)")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+            Text("\(vm.totalCount) connections (\(vm.tcpCount)T / \(vm.udpCount)U)")
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity)
 
             Divider()
 
-            // Protection mode quick toggles
-            Text("Protection")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            // Protection mode toggles
+            sectionHeader("Protection", icon: "shield.checkered")
 
             ForEach(ProtectionMode.allCases) { mode in
                 ProtectionModeToggle(mode: mode)
             }
 
             Divider()
+
+            // Action buttons
+            Button("Open Sentrywall...") {
+                openWindow(id: "main")
+                activateApp(windowTitle: "Sentrywall")
+            }
 
             Button("Manage Rules...") {
                 openWindow(id: "rules")
@@ -145,11 +96,6 @@ struct MenuBarView: View {
             Button("Preferences...") {
                 openWindow(id: "preferences")
                 activateApp(windowTitle: "Preferences")
-            }
-
-            Button("About Sentrywall") {
-                openWindow(id: "about")
-                activateApp(windowTitle: "About Sentrywall")
             }
 
             if updater.updateAvailable {
@@ -162,7 +108,6 @@ struct MenuBarView: View {
 
             Divider()
 
-            // Quit
             Button("Quit") {
                 vm.stopMonitor()
                 NSApplication.shared.terminate(nil)
@@ -170,15 +115,80 @@ struct MenuBarView: View {
             .keyboardShortcut("q")
         }
         .padding(12)
-        .frame(width: 280)
+        .frame(width: 300)
     }
 
+    // MARK: - Mode Selector
+
+    private var modeSelector: some View {
+        HStack(spacing: 0) {
+            ForEach(FirewallMode.allCases) { mode in
+                let isSelected = vm.currentFirewallMode == mode
+                Button {
+                    vm.setFirewallMode(mode)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: mode.icon)
+                            .font(.system(size: 10))
+                        Text(mode.label)
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(isSelected ? mode.color.opacity(0.2) : Color.clear)
+                    )
+                    .foregroundStyle(isSelected ? mode.color : .secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(2)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color(nsColor: .controlBackgroundColor))
+        )
+    }
+
+    // MARK: - Section Header
+
+    private func sectionHeader(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary)
+    }
+
+    // MARK: - Denied Groups
+
+    private struct DeniedGroup {
+        let name: String
+        let domain: String
+        let exePath: String?
+    }
+
+    private var deniedGroups: [DeniedGroup] {
+        var seen = Set<String>()
+        var groups: [DeniedGroup] = []
+        for conn in vm.recentlyDenied {
+            let name = conn.process.name
+            guard !seen.contains(name) else { continue }
+            seen.insert(name)
+            groups.append(DeniedGroup(
+                name: name,
+                domain: conn.remoteHost,
+                exePath: conn.process.exe_path
+            ))
+        }
+        return groups
+    }
+
+    // MARK: - Helpers
+
     private func activateApp(windowTitle: String? = nil) {
-        // MenuBarExtra windows don't auto-activate the app; force it
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             NSApplication.shared.setActivationPolicy(.regular)
             NSApplication.shared.activate(ignoringOtherApps: true)
-            // Find the target window by title, falling back to the most recently created
             let target: NSWindow?
             if let title = windowTitle {
                 target = NSApplication.shared.windows.first(where: { $0.isVisible && $0.title == title })
@@ -186,16 +196,6 @@ struct MenuBarView: View {
                 target = NSApplication.shared.windows.last(where: { $0.isVisible && !$0.title.isEmpty })
             }
             target?.makeKeyAndOrderFront(nil)
-        }
-    }
-
-    private var licenseStatusColor: Color {
-        switch license.statusColor {
-        case "green": return .green
-        case "blue": return .blue
-        case "orange": return .orange
-        case "red": return .red
-        default: return .secondary
         }
     }
 }

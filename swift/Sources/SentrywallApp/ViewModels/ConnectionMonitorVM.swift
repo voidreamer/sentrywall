@@ -411,12 +411,22 @@ final class ConnectionMonitorVM {
     }
 
     /// Top 8 processes by connection count for the popover list (count-descending)
-    var recentActivity: [(name: String, count: Int)] {
-        var counts: [String: Int] = [:]
+    var recentActivity: [(name: String, count: Int, exePath: String?)] {
+        var counts: [String: (count: Int, exePath: String?)] = [:]
         for conn in filteredConnections {
-            counts[conn.process.name, default: 0] += 1
+            let name = conn.process.name
+            if var entry = counts[name] {
+                entry.count += 1
+                counts[name] = entry
+            } else {
+                counts[name] = (count: 1, exePath: conn.process.exe_path)
+            }
         }
-        return Array(counts.sorted { $0.value > $1.value }.map { (name: $0.key, count: $0.value) }.prefix(8))
+        return Array(
+            counts.sorted { $0.value.count > $1.value.count }
+                .map { (name: $0.key, count: $0.value.count, exePath: $0.value.exePath) }
+                .prefix(8)
+        )
     }
 
     /// Connections with a Deny verdict
@@ -570,6 +580,8 @@ final class ConnectionMonitorVM {
             // Strict mode: set default policy to deny
             setDefaultPolicy(allow: false)
             return
+        case .focusMode:
+            domains = DomainClassifier.shared.socialDomainList
         }
 
         // Create deny rules for each domain with the protection mode tag
@@ -611,6 +623,46 @@ final class ConnectionMonitorVM {
             return !getDefaultPolicy()
         }
         return rules.contains { $0.notes == mode.ruleTag && $0.enabled }
+    }
+
+    // MARK: - Firewall Mode Presets
+
+    var currentFirewallMode: FirewallMode = .monitor
+
+    func setFirewallMode(_ mode: FirewallMode) {
+        currentFirewallMode = mode
+        let wantTrackers: Bool
+        let wantAnalytics: Bool
+        let wantStrict: Bool
+
+        switch mode {
+        case .monitor:
+            wantTrackers = false
+            wantAnalytics = false
+            wantStrict = false
+        case .shield:
+            wantTrackers = true
+            wantAnalytics = true
+            wantStrict = false
+        case .lockdown:
+            wantTrackers = true
+            wantAnalytics = true
+            wantStrict = true
+        }
+
+        // Sync each protection mode to desired state (Focus Mode stays independent)
+        if wantTrackers != isProtectionModeActive(.blockTrackers) {
+            if wantTrackers { applyProtectionMode(.blockTrackers) }
+            else { removeProtectionMode(.blockTrackers) }
+        }
+        if wantAnalytics != isProtectionModeActive(.blockAnalytics) {
+            if wantAnalytics { applyProtectionMode(.blockAnalytics) }
+            else { removeProtectionMode(.blockAnalytics) }
+        }
+        if wantStrict != isProtectionModeActive(.strictMode) {
+            if wantStrict { applyProtectionMode(.strictMode) }
+            else { removeProtectionMode(.strictMode) }
+        }
     }
 
     // MARK: - Process Groups with Domains (Feature 4)
