@@ -9,13 +9,12 @@ on:
   push:
     tags: ["v*"]
 
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
   build:
     name: Build macOS App
     runs-on: macos-14
+    env:
+      CARGO_TERM_COLOR: always
     steps:
       - uses: actions/checkout@v6
 
