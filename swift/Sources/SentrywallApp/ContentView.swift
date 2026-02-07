@@ -94,12 +94,25 @@ struct ContentView: View {
                     .padding(.leading, 8)
             }
         }
+        // Suggestion banner (non-intrusive, above detail area)
+        .overlay(alignment: .top) {
+            if let suggestion = vm.activeSuggestion {
+                SuggestionBanner(suggestion: suggestion)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: vm.activeSuggestion?.id)
         .sheet(item: $vm.detailConnection) { conn in
             ProcessDetailSheet(connection: conn)
         }
         .inspector(isPresented: $vm.showStatistics) {
             StatisticsPanel()
                 .inspectorColumnWidth(min: 250, ideal: 280, max: 350)
+        }
+        // Status bar
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            StatusBar()
+                .environment(vm)
         }
         .frame(minWidth: 900, minHeight: 500)
     }
