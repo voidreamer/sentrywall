@@ -65,12 +65,22 @@ struct ProcessInfo: Codable, Hashable {
     let exe_path: String?
 }
 
+struct GeoLocation: Codable, Hashable {
+    let country: String
+    let country_code: String
+    let city: String?
+    let latitude: Double
+    let longitude: Double
+}
+
 struct Connection: Codable, Identifiable, Hashable {
     let connId: ConnectionId
     let state: ConnectionState
     let process: ProcessInfo
     let first_seen: String
     let hostname: String?
+    let verdict: Verdict?
+    let geo: GeoLocation?
 
     /// Stable string identifier for Identifiable + Table selection
     var id: String {
@@ -84,6 +94,8 @@ struct Connection: Codable, Identifiable, Hashable {
         case process
         case first_seen
         case hostname
+        case verdict
+        case geo
     }
 
     var localPort: String {
@@ -119,5 +131,13 @@ struct Connection: Codable, Identifiable, Hashable {
             return connId.local_addr
         }()
         return localIP == "127.0.0.1" && remoteIP == "127.0.0.1"
+    }
+
+    var hasGeoLocation: Bool { geo != nil }
+
+    var locationLabel: String {
+        guard let geo else { return "Unknown" }
+        if let city = geo.city { return "\(city), \(geo.country)" }
+        return geo.country
     }
 }

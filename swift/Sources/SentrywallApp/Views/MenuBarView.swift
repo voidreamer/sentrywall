@@ -2,6 +2,10 @@ import SwiftUI
 
 struct MenuBarView: View {
     @Environment(ConnectionMonitorVM.self) private var vm
+    @Environment(\.openWindow) private var openWindow
+
+    private var license: LicenseManager { LicenseManager.shared }
+    private var updater: UpdateChecker { UpdateChecker.shared }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -20,6 +24,16 @@ struct MenuBarView: View {
                         .font(.system(size: 14))
                 }
                 .buttonStyle(.plain)
+            }
+
+            // License status
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(licenseStatusColor)
+                    .frame(width: 6, height: 6)
+                Text(license.statusText)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
             }
 
             // Current speed
@@ -54,6 +68,32 @@ struct MenuBarView: View {
 
             Divider()
 
+            // Recently Denied
+            if !vm.recentlyDenied.isEmpty {
+                Text("Recently Denied")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                ForEach(Array(vm.recentlyDenied.prefix(5))) { conn in
+                    HStack {
+                        Circle()
+                            .fill(Color.red)
+                            .frame(width: 6, height: 6)
+                        Text(conn.process.name)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer()
+                        Text(conn.remoteHost)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    .font(.system(size: 12))
+                }
+
+                Divider()
+            }
+
             // Recent network activity
             if !vm.recentActivity.isEmpty {
                 Text("Recent Network Activity")
@@ -86,6 +126,42 @@ struct MenuBarView: View {
 
             Divider()
 
+            // Protection mode quick toggles
+            Text("Protection")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            ForEach(ProtectionMode.allCases) { mode in
+                ProtectionModeToggle(mode: mode)
+            }
+
+            Divider()
+
+            Button("Manage Rules...") {
+                openWindow(id: "rules")
+                activateApp()
+            }
+
+            Button("Preferences...") {
+                openWindow(id: "preferences")
+                activateApp()
+            }
+
+            Button("About Sentrywall") {
+                openWindow(id: "about")
+                activateApp()
+            }
+
+            if updater.updateAvailable {
+                Divider()
+                Button("Update Available: v\(updater.latestVersion ?? "")") {
+                    updater.openDownloadPage()
+                }
+                .foregroundStyle(.blue)
+            }
+
+            Divider()
+
             // Quit
             Button("Quit") {
                 vm.stopMonitor()
@@ -95,5 +171,25 @@ struct MenuBarView: View {
         }
         .padding(12)
         .frame(width: 280)
+    }
+
+    private func activateApp() {
+        // MenuBarExtra windows don't auto-activate the app; force it
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            NSApplication.shared.setActivationPolicy(.regular)
+            NSApplication.shared.activate(ignoringOtherApps: true)
+            // Make the most recently ordered window key so text fields work
+            NSApplication.shared.windows.first(where: { $0.isVisible && !$0.title.isEmpty })?.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    private var licenseStatusColor: Color {
+        switch license.statusColor {
+        case "green": return .green
+        case "blue": return .blue
+        case "orange": return .orange
+        case "red": return .red
+        default: return .secondary
+        }
     }
 }

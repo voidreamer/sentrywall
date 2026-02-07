@@ -10,6 +10,7 @@ use tracing::{debug, error};
 use crate::connection::{Connection, ConnectionId};
 use crate::diff::ConnectionDiffer;
 use crate::event::ConnectionEvent;
+use crate::geoip::GeoIpResolver;
 use crate::platform::{ConnectionScanner, RawConnection};
 use crate::process::ProcessInfo;
 use crate::resolver::DnsResolver;
@@ -34,6 +35,10 @@ impl ConnectionMonitor {
     ) {
         let mut differ = ConnectionDiffer::new();
         let resolver = DnsResolver::new();
+        let geoip = GeoIpResolver::new();
+        if geoip.is_none() {
+            debug!("GeoIP database not found — geo enrichment disabled");
+        }
         let mut sys = System::new();
         let mut interval = tokio::time::interval(self.interval);
 
@@ -58,10 +63,13 @@ impl ConnectionMonitor {
             // Diff and emit events
             let events = differ.diff(connections.clone());
             for event in events {
-                // Trigger DNS lookups for new connections
+                // Trigger DNS + GeoIP lookups for new connections
                 if let ConnectionEvent::Opened { connection, .. } = &event {
                     let remote_ip = connection.id.remote_addr.ip();
                     resolver.lookup(remote_ip).await;
+                    if let Some(geoip) = &geoip {
+                        geoip.lookup(remote_ip).await;
+                    }
                 }
 
                 if event_tx.send(event).await.is_err() {
@@ -70,11 +78,17 @@ impl ConnectionMonitor {
                 }
             }
 
-            // Enrich connections with cached DNS hostnames
+            // Enrich connections with cached DNS hostnames and GeoIP data
             let mut enriched = connections;
             for conn in &mut enriched {
+                let remote_ip = conn.id.remote_addr.ip();
                 if conn.hostname.is_none() {
-                    conn.hostname = resolver.get_cached(&conn.id.remote_addr.ip()).await;
+                    conn.hostname = resolver.get_cached(&remote_ip).await;
+                }
+                if conn.geo.is_none() {
+                    if let Some(geoip) = &geoip {
+                        conn.geo = geoip.get_cached(&remote_ip).await;
+                    }
                 }
             }
 
@@ -121,6 +135,7 @@ async fn enrich_connections(
                 process,
                 first_seen: Local::now(),
                 hostname: None,
+                geo: None,
             }
         })
         .collect()

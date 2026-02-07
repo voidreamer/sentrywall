@@ -98,6 +98,7 @@ mod tests {
             },
             first_seen: Local::now(),
             hostname: None,
+            geo: None,
         }
     }
 

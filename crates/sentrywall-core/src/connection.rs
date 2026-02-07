@@ -4,6 +4,7 @@ use std::net::SocketAddr;
 use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 
+use crate::geoip::GeoLocation;
 use crate::process::ProcessInfo;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -97,6 +98,7 @@ pub struct Connection {
     pub process: ProcessInfo,
     pub first_seen: DateTime<Local>,
     pub hostname: Option<String>,
+    pub geo: Option<GeoLocation>,
 }
 
 impl Connection {

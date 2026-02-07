@@ -8,11 +8,16 @@ crate-type = ["staticlib"]
 
 [dependencies]
 sentrywall-core = { workspace = true }
+sentrywall-rules = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
+uuid = { workspace = true }
 swift-bridge = "0.1"
+ed25519-dalek = { version = "2", features = ["pkcs8"] }
+base64 = "0.22"
+chrono = { workspace = true }
 
 [build-dependencies]
 swift-bridge-build = "0.1"

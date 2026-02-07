@@ -1,4 +1,6 @@
+import CoreLocation
 import Foundation
+import MapKit
 import SwiftUI
 
 @Observable
@@ -13,14 +15,37 @@ final class ConnectionMonitorVM {
     var showUDP: Bool = true
     var showListen: Bool = true
     var selectedProcessName: String? = nil
-    var selectedConnection: Connection? = nil
+    var selectedConnectionId: String? = nil
+    var detailConnection: Connection? = nil
     var isPaused: Bool = false
     var showEventLog: Bool = false
+    var showMap: Bool = false
+    var selectedGeoAnnotationId: String? = nil
+    var mapCameraPosition: MapCameraPosition = .automatic
+
+    // User location (for map feature)
+    var userLocation: CLLocationCoordinate2D? = nil
+
+    func requestUserLocation() {
+        let provider = UserLocationProvider.shared
+        provider.onLocationUpdate = { [weak self] coordinate in
+            self?.userLocation = coordinate
+        }
+        provider.requestLocation()
+    }
+
+    // Pinned processes (persisted)
+    var pinnedProcesses: Set<String> = {
+        Set(UserDefaults.standard.stringArray(forKey: "pinnedProcesses") ?? [])
+    }()
 
     // Bandwidth
     var bandwidthHistory: [BandwidthSample] = []
     var currentRateIn: UInt64 = 0
     var currentRateOut: UInt64 = 0
+
+    // Rules
+    var rules: [FirewallRule] = []
 
     private var monitor: MonitorHandle?
 
@@ -35,11 +60,14 @@ final class ConnectionMonitorVM {
         let handle = MonitorHandle()
         handle.start()
         monitor = handle
+        loadRules()
+        RuleSuggestionEngine.shared.start(vm: self)
     }
 
     func stopMonitor() {
         monitor?.stop()
         monitor = nil
+        RuleSuggestionEngine.shared.stop()
     }
 
     func togglePause() {
@@ -52,10 +80,70 @@ final class ConnectionMonitorVM {
         isPaused = !isPaused
     }
 
+    // MARK: - Process pinning
+
+    func pinProcess(_ name: String) {
+        pinnedProcesses.insert(name)
+        persistPinnedProcesses()
+    }
+
+    func unpinProcess(_ name: String) {
+        pinnedProcesses.remove(name)
+        persistPinnedProcesses()
+    }
+
+    func isProcessPinned(_ name: String) -> Bool {
+        pinnedProcesses.contains(name)
+    }
+
+    private func persistPinnedProcesses() {
+        UserDefaults.standard.set(Array(pinnedProcesses), forKey: "pinnedProcesses")
+    }
+
     // MARK: - Data updates (called from RustBridge.swift on main thread)
 
     func updateSnapshot(_ snapshot: [Connection]) {
         connections = snapshot
+        // Defer selection cleanup to next run-loop tick to break re-entrant cascade
+        DispatchQueue.main.async { [self] in
+            if let name = selectedProcessName,
+               !connections.contains(where: { $0.process.name == name }) {
+                selectedProcessName = nil
+            }
+            if let id = selectedConnectionId,
+               !connections.contains(where: { $0.id == id }) {
+                selectedConnectionId = nil
+            }
+        }
+
+        // Process behavioral baseline (runs on each snapshot)
+        let alerts = BehaviorTracker.shared.processSnapshot(snapshot)
+        for alert in alerts {
+            let domainList = Array(alert.newDomains.prefix(3)).joined(separator: ", ")
+            let suffix = alert.newDomains.count > 3 ? ", ..." : ""
+            let rules = alert.newDomains.map { domain in
+                FirewallRule(
+                    id: UUID().uuidString,
+                    name: "Block \(domain) for \(alert.processName)",
+                    enabled: true,
+                    action: .Deny,
+                    process: .name(alert.processName),
+                    remote_host: .hostname(domain),
+                    remote_port: .any,
+                    protocol: .any,
+                    created_at: ISO8601DateFormatter().string(from: Date()),
+                    notes: "auto:behavior"
+                )
+            }
+            suggestions.append(RuleSuggestion(
+                type: .blockNewDomain,
+                title: "New tracker domain for \(alert.processName)",
+                description: "\(alert.processName) is contacting \(domainList)\(suffix) for the first time",
+                rules: rules,
+                priority: .high,
+                processName: alert.processName
+            ))
+        }
     }
 
     func handleEvent(_ event: ConnectionEvent) {
@@ -72,6 +160,56 @@ final class ConnectionMonitorVM {
         }
         currentRateIn = sample.rate_in
         currentRateOut = sample.rate_out
+    }
+
+    // MARK: - Rules (called from RustBridge.swift on main thread)
+
+    func updateRules(_ rules: [FirewallRule]) {
+        self.rules = rules
+    }
+
+    func loadRules() {
+        guard let monitor = monitor else { return }
+        let json = monitor.get_rules_json().toString()
+        guard let data = json.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([FirewallRule].self, from: data) else { return }
+        rules = decoded
+    }
+
+    func addRule(_ json: String) {
+        _ = monitor?.add_rule_json(json)
+    }
+
+    func removeRule(id: String) {
+        _ = monitor?.remove_rule(id)
+    }
+
+    func toggleRule(id: String) {
+        _ = monitor?.toggle_rule(id)
+    }
+
+    func reorderRule(from: Int, to: Int) {
+        monitor?.reorder_rule(UInt(from), UInt(to))
+    }
+
+    func updateRule(_ json: String) {
+        _ = monitor?.update_rule_json(json)
+    }
+
+    func setDefaultPolicy(allow: Bool) {
+        monitor?.set_default_policy(allow)
+    }
+
+    func getDefaultPolicy() -> Bool {
+        monitor?.get_default_policy() ?? true
+    }
+
+    func createRuleFromConnection(_ connection: Connection) -> FirewallRule? {
+        guard let monitor = monitor,
+              let connData = try? JSONEncoder().encode(connection) else { return nil }
+        let json = monitor.create_rule_from_connection(String(data: connData, encoding: .utf8) ?? "").toString()
+        guard let data = json.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(FirewallRule.self, from: data)
     }
 
     // MARK: - Computed / Filtered views
@@ -95,12 +233,19 @@ final class ConnectionMonitorVM {
                     conn.connId.local_addr.lowercased().contains(query) ||
                     conn.connId.remote_addr.lowercased().contains(query) ||
                     (conn.hostname?.lowercased().contains(query) ?? false) ||
-                    conn.state.displayName.lowercased().contains(query)
+                    conn.state.displayName.lowercased().contains(query) ||
+                    conn.locationLabel.lowercased().contains(query)
                 if !matches { return false }
             }
 
             return true
         }
+    }
+
+    /// Resolved connection for read-only access
+    var selectedConnection: Connection? {
+        guard let id = selectedConnectionId else { return nil }
+        return connections.first { $0.id == id }
     }
 
     /// Connections for the currently selected process
@@ -109,13 +254,77 @@ final class ConnectionMonitorVM {
         return filteredConnections.filter { $0.process.name == name }
     }
 
-    /// Process names grouped with connection counts, sorted by count descending
-    var processGroups: [(name: String, count: Int)] {
+    /// Process names grouped with connection counts, sorted: pinned first, then alphabetical (stable)
+    var processGroups: [(name: String, count: Int, pinned: Bool)] {
         var counts: [String: Int] = [:]
         for conn in filteredConnections {
             counts[conn.process.name, default: 0] += 1
         }
-        return counts.sorted { $0.value > $1.value }.map { (name: $0.key, count: $0.value) }
+        return counts.map { (name: $0.key, count: $0.value, pinned: pinnedProcesses.contains($0.key)) }
+            .sorted { lhs, rhs in
+                if lhs.pinned != rhs.pinned { return lhs.pinned }
+                return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+            }
+    }
+
+    // MARK: - Map navigation
+
+    func snapToConnection(_ connection: Connection) {
+        guard let geo = connection.geo else { return }
+        showMap = true
+        mapCameraPosition = .region(MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: geo.latitude, longitude: geo.longitude),
+            span: MKCoordinateSpan(latitudeDelta: 10, longitudeDelta: 10)
+        ))
+    }
+
+    func snapToAnnotation(_ annotation: GeoAnnotation) {
+        mapCameraPosition = .region(MKCoordinateRegion(
+            center: annotation.coordinate,
+            span: MKCoordinateSpan(latitudeDelta: 10, longitudeDelta: 10)
+        ))
+        selectedGeoAnnotationId = annotation.id
+    }
+
+    // MARK: - GeoIP annotations
+
+    struct GeoAnnotation: Identifiable {
+        let id: String
+        let coordinate: CLLocationCoordinate2D
+        let label: String
+        let connections: [Connection]
+        var count: Int { connections.count }
+        var hasDenied: Bool { connections.contains { $0.verdict?.action == .Deny } }
+        var hasAllowed: Bool { connections.allSatisfy { $0.verdict?.action == .Allow } }
+    }
+
+    var geoAnnotations: [GeoAnnotation] {
+        // Group connections by rounded coordinates (~0.5 degree grid for clustering)
+        var clusters: [String: (lat: Double, lng: Double, label: String, conns: [Connection])] = [:]
+
+        for conn in selectedProcessConnections {
+            guard let geo = conn.geo else { continue }
+            // Round to 0.5-degree grid
+            let gridLat = (geo.latitude * 2).rounded() / 2
+            let gridLng = (geo.longitude * 2).rounded() / 2
+            let key = "\(gridLat),\(gridLng)"
+
+            if var cluster = clusters[key] {
+                cluster.conns.append(conn)
+                clusters[key] = cluster
+            } else {
+                clusters[key] = (lat: geo.latitude, lng: geo.longitude, label: conn.locationLabel, conns: [conn])
+            }
+        }
+
+        return clusters.map { (key, value) in
+            GeoAnnotation(
+                id: key,
+                coordinate: CLLocationCoordinate2D(latitude: value.lat, longitude: value.lng),
+                label: value.label,
+                connections: value.conns
+            )
+        }
     }
 
     // MARK: - Bandwidth formatting
@@ -137,9 +346,22 @@ final class ConnectionMonitorVM {
         Self.formatRateShort(currentRateOut)
     }
 
-    /// Top 8 processes by connection count for the popover list
+    /// Top 8 processes by connection count for the popover list (count-descending)
     var recentActivity: [(name: String, count: Int)] {
-        Array(processGroups.prefix(8))
+        var counts: [String: Int] = [:]
+        for conn in filteredConnections {
+            counts[conn.process.name, default: 0] += 1
+        }
+        return Array(counts.sorted { $0.value > $1.value }.map { (name: $0.key, count: $0.value) }.prefix(8))
+    }
+
+    /// Connections with a Deny verdict
+    var recentlyDenied: [Connection] {
+        connections.filter { $0.verdict?.action == .Deny }
+    }
+
+    var deniedCount: Int {
+        recentlyDenied.count
     }
 
     private static func formatRate(_ bytesPerSec: UInt64) -> String {
@@ -180,5 +402,256 @@ final class ConnectionMonitorVM {
 
     var totalCount: Int {
         connections.count
+    }
+
+    // MARK: - Domain Intelligence
+
+    private let classifier = DomainClassifier.shared
+
+    func domainCategory(for hostname: String?) -> DomainCategory {
+        classifier.classify(hostname)
+    }
+
+    // MARK: - Statistics (Feature 7)
+
+    var showStatistics: Bool = false
+
+    var uniqueProcessCount: Int {
+        Set(connections.map { $0.process.name }).count
+    }
+
+    var uniqueDomainCount: Int {
+        Set(connections.compactMap { $0.hostname }).count
+    }
+
+    var allowedCount: Int {
+        connections.filter { $0.verdict?.action == .Allow }.count
+    }
+
+    var topDomains: [(domain: String, count: Int, category: DomainCategory)] {
+        var counts: [String: Int] = [:]
+        for conn in connections {
+            guard let host = conn.hostname else { continue }
+            counts[host, default: 0] += 1
+        }
+        return Array(counts.sorted { $0.value > $1.value }
+            .map { (domain: $0.key, count: $0.value, category: classifier.classify($0.key)) }
+            .prefix(10))
+    }
+
+    var categoryBreakdown: [(category: DomainCategory, count: Int)] {
+        var counts: [DomainCategory: Int] = [:]
+        for conn in connections {
+            let cat = classifier.classify(conn.hostname)
+            counts[cat, default: 0] += 1
+        }
+        return DomainCategory.allCases.compactMap { cat in
+            guard let count = counts[cat], count > 0 else { return nil }
+            return (category: cat, count: count)
+        }
+    }
+
+    /// Cumulative bytes received from the latest bandwidth sample
+    var totalBytesIn: UInt64 {
+        bandwidthHistory.last?.bytes_in ?? 0
+    }
+
+    /// Cumulative bytes sent from the latest bandwidth sample
+    var totalBytesOut: UInt64 {
+        bandwidthHistory.last?.bytes_out ?? 0
+    }
+
+    var formattedTotalIn: String {
+        Self.formatBytes(totalBytesIn)
+    }
+
+    var formattedTotalOut: String {
+        Self.formatBytes(totalBytesOut)
+    }
+
+    // MARK: - Suggestions (Feature 2)
+
+    var suggestions: [RuleSuggestion] = []
+    var activeSuggestion: RuleSuggestion? {
+        suggestions.first
+    }
+
+    func applySuggestion(_ suggestion: RuleSuggestion) {
+        for rule in suggestion.rules {
+            if let data = try? JSONEncoder().encode(rule),
+               let json = String(data: data, encoding: .utf8) {
+                addRule(json)
+            }
+        }
+        suggestions.removeAll { $0.id == suggestion.id }
+    }
+
+    func dismissSuggestion(_ suggestion: RuleSuggestion) {
+        suggestions.removeAll { $0.id == suggestion.id }
+    }
+
+    // MARK: - Protection Modes (Feature 3)
+
+    func applyProtectionMode(_ mode: ProtectionMode) {
+        let tag = mode.ruleTag
+        let domains: [String]
+
+        switch mode {
+        case .blockTrackers:
+            domains = topDomains.filter { $0.category == .tracker || $0.category == .ad }.map { $0.domain }
+        case .blockAnalytics:
+            domains = topDomains.filter { $0.category == .analytics }.map { $0.domain }
+        case .strictMode:
+            // Strict mode: set default policy to deny
+            setDefaultPolicy(allow: false)
+            return
+        }
+
+        // Create deny rules for each domain with the protection mode tag
+        for domain in domains {
+            let rule = FirewallRule(
+                id: UUID().uuidString,
+                name: "\(mode.label): \(domain)",
+                enabled: true,
+                action: .Deny,
+                process: .any,
+                remote_host: .hostname(domain),
+                remote_port: .any,
+                protocol: .any,
+                created_at: ISO8601DateFormatter().string(from: Date()),
+                notes: tag
+            )
+            if let data = try? JSONEncoder().encode(rule),
+               let json = String(data: data, encoding: .utf8) {
+                addRule(json)
+            }
+        }
+    }
+
+    func removeProtectionMode(_ mode: ProtectionMode) {
+        let tag = mode.ruleTag
+        if mode == .strictMode {
+            setDefaultPolicy(allow: true)
+            return
+        }
+        // Remove all rules tagged with this protection mode
+        let taggedRules = rules.filter { $0.notes == tag }
+        for rule in taggedRules {
+            removeRule(id: rule.id)
+        }
+    }
+
+    func isProtectionModeActive(_ mode: ProtectionMode) -> Bool {
+        if mode == .strictMode {
+            return !getDefaultPolicy()
+        }
+        return rules.contains { $0.notes == mode.ruleTag && $0.enabled }
+    }
+
+    // MARK: - Process Groups with Domains (Feature 4)
+
+    struct ProcessGroup: Identifiable {
+        let name: String
+        let pinned: Bool
+        let connectionCount: Int
+        let domains: [DomainGroup]
+        let exePath: String?
+        var id: String { name }
+    }
+
+    struct DomainGroup: Identifiable {
+        let domain: String
+        let connectionCount: Int
+        let category: DomainCategory
+        let hasDenied: Bool
+        var id: String { domain }
+    }
+
+    var processGroupsDetailed: [ProcessGroup] {
+        var grouped: [String: (exePath: String?, conns: [Connection])] = [:]
+
+        for conn in filteredConnections {
+            let name = conn.process.name
+            if grouped[name] == nil {
+                grouped[name] = (exePath: conn.process.exe_path, conns: [conn])
+            } else {
+                grouped[name]!.conns.append(conn)
+            }
+        }
+
+        return grouped.map { (name, info) in
+            // Build domain sub-groups
+            var domainCounts: [String: (count: Int, hasDenied: Bool)] = [:]
+            for conn in info.conns {
+                let host = conn.hostname ?? conn.remoteIP
+                let denied = conn.verdict?.action == .Deny
+                if var existing = domainCounts[host] {
+                    existing.count += 1
+                    if denied { existing.hasDenied = true }
+                    domainCounts[host] = existing
+                } else {
+                    domainCounts[host] = (count: 1, hasDenied: denied)
+                }
+            }
+
+            let domains = domainCounts.map { (domain, info) in
+                DomainGroup(
+                    domain: domain,
+                    connectionCount: info.count,
+                    category: classifier.classify(domain),
+                    hasDenied: info.hasDenied
+                )
+            }.sorted { $0.connectionCount > $1.connectionCount }
+
+            return ProcessGroup(
+                name: name,
+                pinned: pinnedProcesses.contains(name),
+                connectionCount: info.conns.count,
+                domains: domains,
+                exePath: info.exePath
+            )
+        }.sorted { lhs, rhs in
+            if lhs.pinned != rhs.pinned { return lhs.pinned }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
+    }
+
+    /// Selection for domain-level filtering in sidebar
+    enum SidebarSelection: Hashable {
+        case all
+        case process(String)
+        case domain(process: String, domain: String)
+    }
+
+    var sidebarSelection: SidebarSelection = .all
+
+    /// Connections filtered by sidebar selection (process + optional domain)
+    var sidebarFilteredConnections: [Connection] {
+        switch sidebarSelection {
+        case .all:
+            return filteredConnections
+        case .process(let name):
+            return filteredConnections.filter { $0.process.name == name }
+        case .domain(let process, let domain):
+            return filteredConnections.filter {
+                $0.process.name == process &&
+                ($0.hostname ?? $0.remoteIP) == domain
+            }
+        }
+    }
+
+    // MARK: - Byte Formatting
+
+    static func formatBytes(_ bytes: UInt64) -> String {
+        let value = Double(bytes)
+        if value >= 1_000_000_000 {
+            return String(format: "%.1f GB", value / 1_000_000_000)
+        } else if value >= 1_000_000 {
+            return String(format: "%.1f MB", value / 1_000_000)
+        } else if value >= 1_000 {
+            return String(format: "%.1f KB", value / 1_000)
+        } else {
+            return String(format: "%.0f B", value)
+        }
     }
 }
