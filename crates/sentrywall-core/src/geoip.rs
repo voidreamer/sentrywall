@@ -109,27 +109,21 @@ impl GeoIpResolver {
     }
 
     fn do_lookup(&self, addr: IpAddr) -> Option<GeoLocation> {
-        let city: maxminddb::geoip2::City = self.reader.lookup(addr).ok()?;
+        let result = self.reader.lookup(addr).ok()?;
+        let city: maxminddb::geoip2::City = result.decode().ok()??;
 
-        let country_rec = city.country.as_ref()?;
-        let country_code = country_rec.iso_code.as_ref()?.to_string();
-        let country = country_rec
+        let country_code = city.country.iso_code?.to_string();
+        let country = city
+            .country
             .names
-            .as_ref()
-            .and_then(|n| n.get("en"))
+            .english
             .map(|s| s.to_string())
             .unwrap_or_else(|| country_code.clone());
 
-        let city_name = city
-            .city
-            .as_ref()
-            .and_then(|c| c.names.as_ref())
-            .and_then(|n| n.get("en"))
-            .map(|s| s.to_string());
+        let city_name = city.city.names.english.map(|s| s.to_string());
 
-        let location = city.location.as_ref()?;
-        let latitude = location.latitude?;
-        let longitude = location.longitude?;
+        let latitude = city.location.latitude?;
+        let longitude = city.location.longitude?;
 
         Some(GeoLocation {
             country,
