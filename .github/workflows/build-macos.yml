@@ -23,11 +23,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Download GeoLite2-City database
-        if: ${{ secrets.MAXMIND_LICENSE_KEY != '' }}
+        env:
+          MAXMIND_KEY: ${{ secrets.MAXMIND_LICENSE_KEY }}
+        if: env.MAXMIND_KEY != ''
         run: |
           mkdir -p data
           curl -sSfL -o data/GeoLite2-City.tar.gz \
-            "https://download.maxmind.com/app/geoip_download?edition_id=GeoLite2-City&license_key=${{ secrets.MAXMIND_LICENSE_KEY }}&suffix=tar.gz"
+            "https://download.maxmind.com/app/geoip_download?edition_id=GeoLite2-City&license_key=${MAXMIND_KEY}&suffix=tar.gz"
           tar -xzf data/GeoLite2-City.tar.gz -C data --strip-components=1 --include='*/*.mmdb'
           rm data/GeoLite2-City.tar.gz
 
