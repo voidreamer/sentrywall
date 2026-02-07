@@ -10,7 +10,7 @@ serde = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 chrono = { workspace = true }
-dns-lookup = "2"
+dns-lookup = "3"
 libc = "0.2"
 maxminddb = { workspace = true }
 
