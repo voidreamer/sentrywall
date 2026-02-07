@@ -116,33 +116,41 @@ final class ConnectionMonitorVM {
             }
         }
 
-        // Process behavioral baseline (runs on each snapshot)
-        let alerts = BehaviorTracker.shared.processSnapshot(snapshot)
-        for alert in alerts {
-            let domainList = Array(alert.newDomains.prefix(3)).joined(separator: ", ")
-            let suffix = alert.newDomains.count > 3 ? ", ..." : ""
-            let rules = alert.newDomains.map { domain in
-                FirewallRule(
-                    id: UUID().uuidString,
-                    name: "Block \(domain) for \(alert.processName)",
-                    enabled: true,
-                    action: .Deny,
-                    process: .name(alert.processName),
-                    remote_host: .hostname(domain),
-                    remote_port: .any,
-                    protocol: .any,
-                    created_at: ISO8601DateFormatter().string(from: Date()),
-                    notes: "auto:behavior"
-                )
+        // Process behavioral baseline off the main render path to avoid
+        // mutating multiple @Observable properties in one call (breaks Map).
+        let snapshotCopy = snapshot
+        DispatchQueue.global(qos: .utility).async {
+            let alerts = BehaviorTracker.shared.processSnapshot(snapshotCopy)
+            guard !alerts.isEmpty else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                for alert in alerts {
+                    let domainList = Array(alert.newDomains.prefix(3)).joined(separator: ", ")
+                    let suffix = alert.newDomains.count > 3 ? ", ..." : ""
+                    let rules = alert.newDomains.map { domain in
+                        FirewallRule(
+                            id: UUID().uuidString,
+                            name: "Block \(domain) for \(alert.processName)",
+                            enabled: true,
+                            action: .Deny,
+                            process: .name(alert.processName),
+                            remote_host: .hostname(domain),
+                            remote_port: .any,
+                            protocol: .any,
+                            created_at: ISO8601DateFormatter().string(from: Date()),
+                            notes: "auto:behavior"
+                        )
+                    }
+                    self.suggestions.append(RuleSuggestion(
+                        type: .blockNewDomain,
+                        title: "New tracker domain for \(alert.processName)",
+                        description: "\(alert.processName) is contacting \(domainList)\(suffix) for the first time",
+                        rules: rules,
+                        priority: .high,
+                        processName: alert.processName
+                    ))
+                }
             }
-            suggestions.append(RuleSuggestion(
-                type: .blockNewDomain,
-                title: "New tracker domain for \(alert.processName)",
-                description: "\(alert.processName) is contacting \(domainList)\(suffix) for the first time",
-                rules: rules,
-                priority: .high,
-                processName: alert.processName
-            ))
         }
     }
 
@@ -284,6 +292,32 @@ final class ConnectionMonitorVM {
             span: MKCoordinateSpan(latitudeDelta: 10, longitudeDelta: 10)
         ))
         selectedGeoAnnotationId = annotation.id
+    }
+
+    /// Snap the map camera to fit all annotations for the current selection.
+    /// Called when a process is selected in the sidebar while map is visible.
+    func snapToSelectedProcess() {
+        guard showMap else { return }
+        let annotations = geoAnnotations
+        guard !annotations.isEmpty else { return }
+
+        if annotations.count == 1 {
+            snapToAnnotation(annotations[0])
+        } else {
+            // Fit all annotations in view
+            let lats = annotations.map { $0.coordinate.latitude }
+            let lngs = annotations.map { $0.coordinate.longitude }
+            let center = CLLocationCoordinate2D(
+                latitude: (lats.min()! + lats.max()!) / 2,
+                longitude: (lngs.min()! + lngs.max()!) / 2
+            )
+            let span = MKCoordinateSpan(
+                latitudeDelta: max(10, (lats.max()! - lats.min()!) * 1.4),
+                longitudeDelta: max(10, (lngs.max()! - lngs.min()!) * 1.4)
+            )
+            mapCameraPosition = .region(MKCoordinateRegion(center: center, span: span))
+            selectedGeoAnnotationId = nil
+        }
     }
 
     // MARK: - GeoIP annotations

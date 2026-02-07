@@ -43,6 +43,8 @@ impl GeoIpResolver {
         if let Ok(exe) = std::env::current_exe() {
             if let Some(dir) = exe.parent() {
                 paths.push(dir.join("GeoLite2-City.mmdb"));
+                // macOS .app bundle: Contents/MacOS/../Resources/
+                paths.push(dir.join("../Resources/GeoLite2-City.mmdb"));
             }
         }
 

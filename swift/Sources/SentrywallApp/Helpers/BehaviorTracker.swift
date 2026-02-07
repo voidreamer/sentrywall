@@ -11,11 +11,17 @@ final class BehaviorTracker {
     private static let startDateKey = "BehaviorTracker.startDate"
     private static let learningDays = 7
 
+    /// Serial queue for thread-safe access
+    private let queue = DispatchQueue(label: "com.sentrywall.behaviortracker")
+
     /// Known domains per process
     private var knownDomains: [String: Set<String>] = [:]
 
     /// When tracking started
     private var startDate: Date
+
+    /// Counter to throttle persistence (persist every N snapshots)
+    private var snapshotCount = 0
 
     private let classifier = DomainClassifier.shared
 
@@ -45,39 +51,44 @@ final class BehaviorTracker {
     }
 
     /// Process a snapshot of connections. Returns new domains per process.
+    /// Thread-safe — can be called from background queues.
     func processSnapshot(_ connections: [Connection]) -> [NewDomainAlert] {
-        var alerts: [NewDomainAlert] = []
-
+        // Build domain map outside the lock
         var processDomains: [String: Set<String>] = [:]
         for conn in connections {
             guard let hostname = conn.hostname else { continue }
             processDomains[conn.process.name, default: []].insert(hostname)
         }
 
-        for (process, domains) in processDomains {
-            let known = knownDomains[process] ?? []
-            let newDomains = domains.subtracting(known)
+        // Access shared state under lock
+        var alerts: [NewDomainAlert] = []
+        queue.sync {
+            for (process, domains) in processDomains {
+                let known = knownDomains[process] ?? []
+                let newDomains = domains.subtracting(known)
 
-            if !newDomains.isEmpty {
-                // Record all new domains
-                knownDomains[process, default: []].formUnion(newDomains)
+                if !newDomains.isEmpty {
+                    knownDomains[process, default: []].formUnion(newDomains)
 
-                // Only alert after learning period
-                if !isLearning {
-                    // Filter: only alert on privacy-concern domains
-                    let concerning = newDomains.filter { classifier.classify($0).isPrivacyConcern }
-                    if !concerning.isEmpty {
-                        alerts.append(NewDomainAlert(
-                            processName: process,
-                            newDomains: concerning,
-                            categories: concerning.map { classifier.classify($0) }
-                        ))
+                    if !isLearning {
+                        let concerning = newDomains.filter { classifier.classify($0).isPrivacyConcern }
+                        if !concerning.isEmpty {
+                            alerts.append(NewDomainAlert(
+                                processName: process,
+                                newDomains: concerning,
+                                categories: concerning.map { classifier.classify($0) }
+                            ))
+                        }
                     }
                 }
             }
-        }
 
-        persist()
+            // Throttle persistence: only persist every 10 snapshots
+            snapshotCount += 1
+            if snapshotCount % 10 == 0 {
+                persist()
+            }
+        }
         return alerts
     }
 

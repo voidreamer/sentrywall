@@ -63,6 +63,8 @@ struct ProcessSidebar: View {
                 vm.sidebarSelection = .all
             }
             selectedDomain = nil
+            // Snap map to the selected process's annotations
+            vm.snapToSelectedProcess()
         }
         .sheet(isPresented: $showRuleEditor) {
             if let processName = ruleEditorProcessName {
