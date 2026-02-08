@@ -79,6 +79,11 @@ class RuleMatcher {
             return addr == host
         case .cidr(let cidrString):
             return matchesCIDR(cidrString, host: host)
+        case .country:
+            // Country matching requires GeoIP lookup, which is handled by the
+            // main app's rule engine (Rust side). The network extension skips
+            // country rules and lets the app-level filter handle them.
+            return false
         }
     }
 

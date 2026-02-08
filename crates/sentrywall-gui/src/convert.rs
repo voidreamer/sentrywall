@@ -16,5 +16,6 @@ pub fn to_connection_info(conn: &Connection) -> ConnectionInfo {
             Protocol::Tcp => ConnectionProtocol::Tcp,
             Protocol::Udp => ConnectionProtocol::Udp,
         },
+        country_code: conn.geo.as_ref().map(|g| g.country_code.clone()),
     }
 }
