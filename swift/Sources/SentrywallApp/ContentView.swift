@@ -103,6 +103,18 @@ struct ContentView: View {
                 }
             }
         }
+        // Connection alert overlay (centered, above everything)
+        .overlay {
+            if ConnectionAlertManager.shared.pendingAlert != nil {
+                ZStack {
+                    Color.black.opacity(0.3)
+                        .ignoresSafeArea()
+                    ConnectionAlertView()
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                }
+                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: ConnectionAlertManager.shared.pendingAlert?.id)
+            }
+        }
         // Suggestion banner (non-intrusive, above detail area)
         .overlay(alignment: .top) {
             if let suggestion = vm.activeSuggestion {

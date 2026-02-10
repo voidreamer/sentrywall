@@ -123,6 +123,9 @@ final class ConnectionMonitorVM {
             }
         }
 
+        // Process connection alerts for first-time processes
+        ConnectionAlertManager.shared.processSnapshot(snapshot)
+
         // Process behavioral baseline off the main render path to avoid
         // mutating multiple @Observable properties in one call (breaks Map).
         let snapshotCopy = snapshot
