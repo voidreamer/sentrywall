@@ -31,6 +31,8 @@ pub enum HostMatcher {
     Hostname(String),
     Ip(IpAddr),
     Cidr(IpNet),
+    /// Match by ISO 3166-1 alpha-2 country code (e.g. "CN", "RU", "US")
+    Country(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -18,6 +18,8 @@ pub struct ConnectionInfo {
     pub remote_port: u16,
     pub remote_hostname: Option<String>,
     pub protocol: ConnectionProtocol,
+    /// ISO 3166-1 alpha-2 country code resolved via GeoIP (e.g. "US", "CN")
+    pub country_code: Option<String>,
 }
 
 impl Rule {
@@ -38,6 +40,7 @@ impl Rule {
             &self.remote_host,
             conn.remote_ip,
             conn.remote_hostname.as_deref(),
+            conn.country_code.as_deref(),
         ) {
             return false;
         }
@@ -68,7 +71,12 @@ fn match_process(matcher: &ProcessMatcher, name: &str, exe_path: Option<&str>) -
     }
 }
 
-fn match_host(matcher: &HostMatcher, ip: IpAddr, hostname: Option<&str>) -> bool {
+fn match_host(
+    matcher: &HostMatcher,
+    ip: IpAddr,
+    hostname: Option<&str>,
+    country_code: Option<&str>,
+) -> bool {
     match matcher {
         HostMatcher::Any => true,
         HostMatcher::Hostname(pattern) => {
@@ -76,6 +84,9 @@ fn match_host(matcher: &HostMatcher, ip: IpAddr, hostname: Option<&str>) -> bool
         }
         HostMatcher::Ip(addr) => ip == *addr,
         HostMatcher::Cidr(net) => net.contains(&ip),
+        HostMatcher::Country(code) => {
+            country_code.is_some_and(|cc| cc.eq_ignore_ascii_case(code))
+        }
     }
 }
 
@@ -101,6 +112,7 @@ mod tests {
             remote_port: 443,
             remote_hostname: Some("example.com".into()),
             protocol: ConnectionProtocol::Tcp,
+            country_code: Some("US".into()),
         }
     }
 
@@ -209,6 +221,33 @@ mod tests {
         // Change protocol to UDP — should no longer match
         rule.protocol = ProtocolFilter::Udp;
         assert!(!rule.matches(&test_conn()));
+    }
+
+    #[test]
+    fn country_match() {
+        let mut rule = Rule::new("block country".into(), RuleAction::Deny);
+        rule.remote_host = HostMatcher::Country("US".into());
+        assert!(rule.matches(&test_conn()));
+
+        rule.remote_host = HostMatcher::Country("CN".into());
+        assert!(!rule.matches(&test_conn()));
+    }
+
+    #[test]
+    fn country_match_case_insensitive() {
+        let mut rule = Rule::new("block country lowercase".into(), RuleAction::Deny);
+        rule.remote_host = HostMatcher::Country("us".into());
+        assert!(rule.matches(&test_conn()));
+    }
+
+    #[test]
+    fn country_match_without_country_code() {
+        let mut conn = test_conn();
+        conn.country_code = None;
+
+        let mut rule = Rule::new("country rule".into(), RuleAction::Deny);
+        rule.remote_host = HostMatcher::Country("US".into());
+        assert!(!rule.matches(&conn));
     }
 
     #[test]

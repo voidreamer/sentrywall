@@ -35,7 +35,7 @@ struct RuleEditorSheet: View {
 
                 Section("Criteria") {
                     TextField("Process name (glob, e.g. Safari or mDNS*)", text: $processPattern)
-                    TextField("Remote host (hostname, IP, or CIDR)", text: $hostPattern)
+                    TextField("Remote host (hostname, IP, CIDR, or country code e.g. CN)", text: $hostPattern)
                     TextField("Port (e.g. 443 or 80-443)", text: $portText)
                     Picker("Protocol", selection: $protocolFilter) {
                         Text("Any").tag(ProtocolFilter.any)
@@ -100,6 +100,7 @@ struct RuleEditorSheet: View {
         case .hostname(let h): hostPattern = h
         case .ip(let ip): hostPattern = ip
         case .cidr(let c): hostPattern = c
+        case .country(let code): hostPattern = code
         }
 
         switch rule.remote_port {
@@ -153,6 +154,10 @@ struct RuleEditorSheet: View {
     private func parseHost(_ text: String) -> HostMatcher {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty { return .any }
+        // 2-letter country code (e.g. "CN", "RU", "US")
+        if trimmed.count == 2 && trimmed.allSatisfy({ $0.isLetter }) {
+            return .country(trimmed.uppercased())
+        }
         if trimmed.contains("/") { return .cidr(trimmed) }
         // Check if it looks like an IP address
         if trimmed.allSatisfy({ $0.isNumber || $0 == "." || $0 == ":" }) {

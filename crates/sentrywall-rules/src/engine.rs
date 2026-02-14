@@ -139,6 +139,7 @@ mod tests {
             remote_port: 443,
             remote_hostname: Some("example.com".into()),
             protocol: ConnectionProtocol::Tcp,
+            country_code: Some("US".into()),
         }
     }
 

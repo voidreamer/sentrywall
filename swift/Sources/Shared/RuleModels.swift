@@ -99,6 +99,7 @@ enum HostMatcher: Codable, Hashable {
     case hostname(String)
     case ip(String)
     case cidr(String)
+    case country(String)
 
     var summary: String {
         switch self {
@@ -106,12 +107,13 @@ enum HostMatcher: Codable, Hashable {
         case .hostname(let pattern): return pattern
         case .ip(let addr): return addr
         case .cidr(let net): return net
+        case .country(let code): return "Country: \(code.uppercased())"
         }
     }
 
-    // Rust externally-tagged: "Any" or {"Hostname": "*.com"} or {"Ip": "1.2.3.4"} or {"Cidr": "10.0.0.0/8"}
+    // Rust externally-tagged: "Any" or {"Hostname": "*.com"} or {"Ip": "1.2.3.4"} or {"Cidr": "10.0.0.0/8"} or {"Country": "CN"}
     private enum CodingKeys: String, CodingKey {
-        case `Any`, Hostname, Ip, Cidr
+        case `Any`, Hostname, Ip, Cidr, Country
     }
 
     init(from decoder: Decoder) throws {
@@ -129,6 +131,8 @@ enum HostMatcher: Codable, Hashable {
             self = .ip(value)
         } else if let value = try container.decodeIfPresent(String.self, forKey: .Cidr) {
             self = .cidr(value)
+        } else if let value = try container.decodeIfPresent(String.self, forKey: .Country) {
+            self = .country(value)
         } else {
             throw DecodingError.dataCorrupted(
                 DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unknown HostMatcher variant")
@@ -150,6 +154,9 @@ enum HostMatcher: Codable, Hashable {
         case .cidr(let value):
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode(value, forKey: .Cidr)
+        case .country(let value):
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(value, forKey: .Country)
         }
     }
 }
