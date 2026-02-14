@@ -24,6 +24,7 @@ struct PreferencesView: View {
 private struct GeneralTab: View {
     @State private var launchAtLogin = false
     @State private var defaultPolicyAllow = true
+    @State private var alertManager = ConnectionAlertManager.shared
 
     var body: some View {
         Form {
@@ -48,6 +49,26 @@ private struct GeneralTab: View {
             }
 
             Text("When no rule matches, connections are \(defaultPolicyAllow ? "allowed" : "denied").")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Divider()
+
+            Toggle("Connection Alerts", isOn: Binding(
+                get: { alertManager.alertsEnabled },
+                set: { alertManager.alertsEnabled = $0 }
+            ))
+
+            Text("Show an alert when a new process connects for the first time.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Toggle("Silent Mode", isOn: Binding(
+                get: { alertManager.silentMode },
+                set: { alertManager.silentMode = $0 }
+            ))
+
+            Text("Auto-allow new connections without interrupting. Review decisions later in the Timeline.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
