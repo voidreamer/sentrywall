@@ -52,9 +52,9 @@ struct BandwidthChart: View {
 
                 // Rate badge overlays
                 HStack {
-                    rateBadge(label: "\u{2193} \(formatRate(currentRateIn))", color: downloadColor)
+                    rateBadge(label: "\u{2193} \(ConnectionMonitorVM.formatRate(currentRateIn))", color: downloadColor)
                     Spacer()
-                    rateBadge(label: "\u{2191} \(formatRate(currentRateOut))", color: uploadColor)
+                    rateBadge(label: "\u{2191} \(ConnectionMonitorVM.formatRate(currentRateOut))", color: uploadColor)
                 }
                 .padding(.horizontal, 4)
                 .padding(.bottom, 4)
@@ -92,16 +92,4 @@ struct BandwidthChart: View {
         return max(maxDl, maxUl, 1024) // minimum 1 KB scale
     }
 
-    private func formatRate(_ bytesPerSec: UInt64) -> String {
-        let value = Double(bytesPerSec)
-        if value >= 1_000_000_000 {
-            return String(format: "%.1f GB/s", value / 1_000_000_000)
-        } else if value >= 1_000_000 {
-            return String(format: "%.1f MB/s", value / 1_000_000)
-        } else if value >= 1_000 {
-            return String(format: "%.0f KB/s", value / 1_000)
-        } else {
-            return String(format: "%.0f B/s", value)
-        }
-    }
 }

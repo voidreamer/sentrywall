@@ -1,6 +1,6 @@
 import Foundation
 
-enum Protocol: String, Codable, Hashable {
+enum TransportProtocol: String, Codable, Hashable {
     case Tcp
     case Udp
 
@@ -54,7 +54,7 @@ enum ConnectionState: String, Codable, Hashable {
 }
 
 struct ConnectionId: Codable, Hashable {
-    let `protocol`: Protocol
+    let `protocol`: TransportProtocol
     let local_addr: String
     let remote_addr: String
 }
@@ -132,8 +132,6 @@ struct Connection: Codable, Identifiable, Hashable {
         }()
         return localIP == "127.0.0.1" && remoteIP == "127.0.0.1"
     }
-
-    var hasGeoLocation: Bool { geo != nil }
 
     var locationLabel: String {
         guard let geo else { return "Unknown" }

@@ -5,7 +5,6 @@ import Foundation
 enum SuggestionType {
     case blockTrackers
     case blockNewDomain
-    case protectProcess
 }
 
 enum SuggestionPriority: Int, Comparable {
@@ -102,7 +101,7 @@ final class RuleSuggestionEngine {
                                 remote_host: .hostname(domain),
                                 remote_port: .any,
                                 protocol: .any,
-                                created_at: ISO8601DateFormatter().string(from: Date()),
+                                created_at: ConnectionMonitorVM.iso8601Formatter.string(from: Date()),
                                 notes: "auto:suggestion"
                             )
                         }

@@ -131,7 +131,7 @@ struct RuleEditorSheet: View {
         } else {
             // Build a new rule JSON matching Rust's Rule struct
             let id = UUID().uuidString
-            let now = ISO8601DateFormatter().string(from: Date())
+            let now = ConnectionMonitorVM.iso8601Formatter.string(from: Date())
             let newRule = FirewallRule(
                 id: id,
                 name: name,

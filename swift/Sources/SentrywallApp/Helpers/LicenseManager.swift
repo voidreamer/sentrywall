@@ -80,12 +80,6 @@ final class LicenseManager {
         }
     }
 
-    var statusColor: String {
-        if isLicensed { return "green" }
-        if trialDaysRemaining > 3 { return "blue" }
-        if trialDaysRemaining > 0 { return "orange" }
-        return "red"
-    }
 }
 
 private struct LicenseStatusResponse: Decodable {

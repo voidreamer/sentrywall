@@ -45,11 +45,6 @@ final class BehaviorTracker {
         Calendar.current.dateComponents([.day], from: startDate, to: Date()).day ?? 0 < Self.learningDays
     }
 
-    /// Days remaining in learning period
-    var learningDaysRemaining: Int {
-        max(0, Self.learningDays - (Calendar.current.dateComponents([.day], from: startDate, to: Date()).day ?? 0))
-    }
-
     /// Process a snapshot of connections. Returns new domains per process.
     /// Thread-safe — can be called from background queues.
     func processSnapshot(_ connections: [Connection]) -> [NewDomainAlert] {
@@ -90,16 +85,6 @@ final class BehaviorTracker {
             }
         }
         return alerts
-    }
-
-    /// Get known domain count for a process
-    func knownDomainCount(for process: String) -> Int {
-        knownDomains[process]?.count ?? 0
-    }
-
-    /// Check if a domain is known for a process
-    func isDomainKnown(_ domain: String, for process: String) -> Bool {
-        knownDomains[process]?.contains(domain) ?? false
     }
 
     private func persist() {

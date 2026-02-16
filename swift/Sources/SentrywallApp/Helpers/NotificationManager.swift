@@ -25,7 +25,7 @@ final class NotificationManager {
         }
     }
 
-    func requestPermission() {
+    func markReady() {
         ready = true
     }
 

@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - Domain Categories
 
-enum DomainCategory: String, CaseIterable {
+enum DomainCategory: String, CaseIterable, Codable {
     case tracker
     case ad
     case analytics

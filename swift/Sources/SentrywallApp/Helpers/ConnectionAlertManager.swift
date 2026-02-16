@@ -25,9 +25,10 @@ final class ConnectionAlertManager {
     /// Processes seen this session but not yet decided (avoids repeated alerts)
     private var pendingProcesses: Set<String> = []
 
-    /// Whether Silent Mode is active (auto-allow, review later)
+    /// Whether Silent Mode is active (auto-allow, review later).
+    /// Defaults to true so users aren't bombarded with popups on first launch.
     var silentMode: Bool {
-        get { UserDefaults.standard.bool(forKey: "silentMode") }
+        get { UserDefaults.standard.object(forKey: "silentMode") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "silentMode") }
     }
 
@@ -156,7 +157,7 @@ final class ConnectionAlertManager {
             remote_host: .any,
             remote_port: .any,
             protocol: .any,
-            created_at: ISO8601DateFormatter().string(from: Date()),
+            created_at: ConnectionMonitorVM.iso8601Formatter.string(from: Date()),
             notes: "auto:alert"
         )
     }
@@ -187,7 +188,7 @@ final class ConnectionAlertManager {
             remote_host: .any,
             remote_port: .any,
             protocol: .any,
-            created_at: ISO8601DateFormatter().string(from: Date()),
+            created_at: ConnectionMonitorVM.iso8601Formatter.string(from: Date()),
             notes: "auto:alert"
         )
     }
@@ -217,7 +218,7 @@ final class ConnectionAlertManager {
             remote_host: hostMatcher,
             remote_port: .any,
             protocol: .any,
-            created_at: ISO8601DateFormatter().string(from: Date()),
+            created_at: ConnectionMonitorVM.iso8601Formatter.string(from: Date()),
             notes: "auto:alert"
         )
     }

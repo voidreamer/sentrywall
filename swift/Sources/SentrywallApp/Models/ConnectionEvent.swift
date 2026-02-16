@@ -5,36 +5,41 @@ import Foundation
 /// {"Closed": {"id": {...}, "process": {...}, "timestamp": "..."}}
 /// {"StateChanged": {"id": {...}, "process": {...}, "old_state": "...", "new_state": "...", "timestamp": "..."}}
 enum ConnectionEvent: Identifiable {
-    case opened(connection: Connection, timestamp: String)
-    case closed(id: ConnectionId, process: ProcessInfo, timestamp: String)
-    case stateChanged(id: ConnectionId, process: ProcessInfo, oldState: ConnectionState, newState: ConnectionState, timestamp: String)
+    case opened(connection: Connection, timestamp: String, id: UUID = UUID())
+    case closed(id: ConnectionId, process: ProcessInfo, timestamp: String, eventId: UUID = UUID())
+    case stateChanged(id: ConnectionId, process: ProcessInfo, oldState: ConnectionState, newState: ConnectionState, timestamp: String, eventId: UUID = UUID())
 
-    var eventId: UUID { UUID() }
-    var id: UUID { eventId }
+    var id: UUID {
+        switch self {
+        case .opened(_, _, let id): return id
+        case .closed(_, _, _, let id): return id
+        case .stateChanged(_, _, _, _, _, let id): return id
+        }
+    }
 
     var timestampString: String {
         switch self {
-        case .opened(_, let ts): return ts
-        case .closed(_, _, let ts): return ts
-        case .stateChanged(_, _, _, _, let ts): return ts
+        case .opened(_, let ts, _): return ts
+        case .closed(_, _, let ts, _): return ts
+        case .stateChanged(_, _, _, _, let ts, _): return ts
         }
     }
 
     var processInfo: ProcessInfo {
         switch self {
-        case .opened(let conn, _): return conn.process
-        case .closed(_, let proc, _): return proc
-        case .stateChanged(_, let proc, _, _, _): return proc
+        case .opened(let conn, _, _): return conn.process
+        case .closed(_, let proc, _, _): return proc
+        case .stateChanged(_, let proc, _, _, _, _): return proc
         }
     }
 
     var summary: String {
         switch self {
-        case .opened(let conn, _):
+        case .opened(let conn, _, _):
             return "NEW \(conn.connId.protocol.displayName) \(conn.process.name) → \(conn.connId.remote_addr)"
-        case .closed(let connId, let proc, _):
+        case .closed(let connId, let proc, _, _):
             return "CLOSE \(connId.protocol.displayName) \(proc.name) → \(connId.remote_addr)"
-        case .stateChanged(let connId, let proc, _, let newState, _):
+        case .stateChanged(let connId, let proc, _, let newState, _, _):
             return "STATE \(connId.protocol.displayName) \(proc.name) → \(newState.displayName)"
         }
     }

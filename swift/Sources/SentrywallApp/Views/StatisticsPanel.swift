@@ -176,7 +176,9 @@ struct StatisticsPanel: View {
             ForEach(topBw, id: \.name) { entry in
                 HStack(spacing: 8) {
                     AppIconCache.shared.swiftUIIcon(
-                        for: vm.connections.first(where: { $0.process.name == entry.name })?.process.exe_path,
+                        for: vm.connections.first(where: {
+                            AppIconCache.shared.resolvedAppName(processName: $0.process.name, exePath: $0.process.exe_path) == entry.name
+                        })?.process.exe_path,
                         size: 16
                     )
 

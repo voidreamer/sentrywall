@@ -94,7 +94,7 @@ struct ProcessSidebar: View {
             let remaining = group.domains.count - displayDomains.count
 
             ForEach(displayDomains) { domainGroup in
-                domainRow(domainGroup, processName: group.name)
+                domainRow(domainGroup, processName: group.name, childCount: group.childProcessNames.count)
             }
 
             if remaining > 0 {
@@ -159,7 +159,7 @@ struct ProcessSidebar: View {
 
     // MARK: - Domain Row
 
-    private func domainRow(_ domainGroup: ConnectionMonitorVM.DomainGroup, processName: String) -> some View {
+    private func domainRow(_ domainGroup: ConnectionMonitorVM.DomainGroup, processName: String, childCount: Int) -> some View {
         HStack(spacing: 6) {
             DomainCategoryTag(category: domainGroup.category)
 
@@ -170,12 +170,27 @@ struct ProcessSidebar: View {
 
             Spacer()
 
-            // Denied badge
-            if domainGroup.hasDenied {
-                Image(systemName: "hand.raised.fill")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.red)
+            // Deny toggle button
+            Button {
+                vm.quickToggleRule(process: processName, childCount: childCount, domain: domainGroup.domain, action: .Deny)
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(domainGroup.hasDenyRule ? .red : .secondary.opacity(0.4))
             }
+            .buttonStyle(.plain)
+            .help(domainGroup.hasDenyRule ? "Remove deny rule" : "Deny \(domainGroup.domain)")
+
+            // Allow toggle button
+            Button {
+                vm.quickToggleRule(process: processName, childCount: childCount, domain: domainGroup.domain, action: .Allow)
+            } label: {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(domainGroup.hasAllowRule ? .green : .secondary.opacity(0.4))
+            }
+            .buttonStyle(.plain)
+            .help(domainGroup.hasAllowRule ? "Remove allow rule" : "Allow \(domainGroup.domain)")
 
             Text("\(domainGroup.connectionCount)")
                 .font(.system(size: 10, design: .monospaced))
@@ -222,7 +237,8 @@ struct ProcessSidebar: View {
         }
         Divider()
         Button {
-            ruleEditorProcessName = group.name
+            // Use glob pattern to match all child processes of this app
+            ruleEditorProcessName = group.childProcessNames.count > 1 ? "\(group.name)*" : group.name
             showRuleEditor = true
         } label: {
             Label("Create Deny Rule for \(group.name)...", systemImage: "hand.raised")

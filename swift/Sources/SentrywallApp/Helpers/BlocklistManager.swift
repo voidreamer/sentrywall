@@ -9,10 +9,6 @@ struct BlocklistSubscription: Codable, Identifiable {
     var lastUpdated: Date?
     var domainCount: Int
 
-    private enum CodingKeys: String, CodingKey {
-        case id, name, url, category, enabled, lastUpdated, domainCount
-    }
-
     init(name: String, url: URL, category: DomainCategory) {
         self.id = UUID()
         self.name = name
@@ -21,29 +17,6 @@ struct BlocklistSubscription: Codable, Identifiable {
         self.enabled = true
         self.lastUpdated = nil
         self.domainCount = 0
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(UUID.self, forKey: .id)
-        name = try container.decode(String.self, forKey: .name)
-        url = try container.decode(URL.self, forKey: .url)
-        let rawCategory = try container.decode(String.self, forKey: .category)
-        category = DomainCategory(rawValue: rawCategory) ?? .tracker
-        enabled = try container.decode(Bool.self, forKey: .enabled)
-        lastUpdated = try container.decodeIfPresent(Date.self, forKey: .lastUpdated)
-        domainCount = try container.decode(Int.self, forKey: .domainCount)
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(id, forKey: .id)
-        try container.encode(name, forKey: .name)
-        try container.encode(url, forKey: .url)
-        try container.encode(category.rawValue, forKey: .category)
-        try container.encode(enabled, forKey: .enabled)
-        try container.encodeIfPresent(lastUpdated, forKey: .lastUpdated)
-        try container.encode(domainCount, forKey: .domainCount)
     }
 }
 

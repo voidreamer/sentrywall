@@ -23,10 +23,10 @@ final class PerAppBandwidth {
     private init() {}
 
     func sample(_ connections: [Connection]) {
-        // Collect unique PIDs with their process names
+        // Collect unique PIDs with their resolved app names
         var pidToName: [Int32: String] = [:]
         for conn in connections {
-            pidToName[conn.process.pid] = conn.process.name
+            pidToName[conn.process.pid] = AppIconCache.shared.resolvedAppName(processName: conn.process.name, exePath: conn.process.exe_path)
         }
 
         var newBandwidth: [String: ProcessBandwidth] = [:]
@@ -83,29 +83,12 @@ final class PerAppBandwidth {
         return "\u{2193} \(down)  \u{2191} \(up)"
     }
 
-    func formattedRate(for processName: String) -> String? {
-        guard let bw = processBandwidth[processName] else { return nil }
-        if bw.rateRx == 0 && bw.rateTx == 0 { return nil }
-        return "\u{2193} \(formatRate(bw.rateRx))  \u{2191} \(formatRate(bw.rateTx))"
-    }
-
     func topProcessesByBandwidth(limit: Int = 5) -> [(name: String, rx: UInt64, tx: UInt64)] {
         processBandwidth
             .map { (name: $0.key, rx: $0.value.rx, tx: $0.value.tx) }
             .sorted { ($0.rx + $0.tx) > ($1.rx + $1.tx) }
             .prefix(limit)
             .map { $0 }
-    }
-
-    private func formatRate(_ bytesPerSec: UInt64) -> String {
-        let value = Double(bytesPerSec)
-        if value >= 1_000_000 {
-            return String(format: "%.1f MB/s", value / 1_000_000)
-        } else if value >= 1_000 {
-            return String(format: "%.1f KB/s", value / 1_000)
-        } else {
-            return String(format: "%.0f B/s", value)
-        }
     }
 }
 

@@ -59,12 +59,12 @@ struct ConnectionTable: View {
             .width(min: 60, ideal: 75, max: 90)
 
             TableColumn("Location") { conn in
-                Text(conn.hasGeoLocation ? conn.locationLabel : "\u{2014}")
-                    .foregroundStyle(conn.hasGeoLocation ? .primary : .secondary)
+                Text(conn.geo != nil ? conn.locationLabel : "\u{2014}")
+                    .foregroundStyle(conn.geo != nil ? .primary : .secondary)
             }
             .width(min: 80, ideal: 120, max: 160)
         } rows: {
-            ForEach(vm.selectedProcessConnections) { conn in
+            ForEach(vm.sidebarFilteredConnections) { conn in
                 TableRow(conn)
                     .contextMenu {
                         Button {
@@ -80,7 +80,7 @@ struct ConnectionTable: View {
                         } label: {
                             Label("Show Details", systemImage: "info.circle")
                         }
-                        if conn.hasGeoLocation {
+                        if conn.geo != nil {
                             Divider()
                             Button {
                                 vm.snapToConnection(conn)

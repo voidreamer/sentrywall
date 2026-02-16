@@ -6,13 +6,69 @@ import SwiftUI
 final class AppIconCache {
     static let shared = AppIconCache()
 
-    private var cache: [String: NSImage] = [:]
+    private var iconCache: [String: NSImage] = [:]
+    private var nameCache: [String: String] = [:]
+    private let lock = NSLock()
     private let fallbackIcon: NSImage
 
     private init() {
         fallbackIcon = NSImage(systemSymbolName: "app.fill", accessibilityDescription: "App")
             ?? NSImage()
     }
+
+    // MARK: - App Name Resolution
+
+    /// Resolve the parent application display name for a given executable path.
+    /// Walks up to find the **outermost** `.app` bundle and reads its display name.
+    /// Returns `nil` for system daemons / processes without an `.app` bundle.
+    func appName(for exePath: String?) -> String? {
+        guard let exePath = exePath, !exePath.isEmpty else { return nil }
+
+        lock.lock()
+        if let cached = nameCache[exePath] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard let bundlePath = outermostAppBundle(for: exePath) else { return nil }
+
+        let name = displayName(forBundleAt: bundlePath)
+
+        lock.lock()
+        nameCache[exePath] = name
+        lock.unlock()
+
+        return name
+    }
+
+    /// Resolve the display name for grouping: tries exe_path first, then strips
+    /// common helper suffixes from the raw process name as a fallback.
+    func resolvedAppName(processName: String, exePath: String?) -> String {
+        // 1) Try resolving from exe_path (outermost .app bundle)
+        if let name = appName(for: exePath) { return name }
+
+        // 2) Fallback: strip common macOS helper suffixes from the process name.
+        //    Longest suffixes first so " Helper (Renderer)" matches before " Helper".
+        let helperSuffixes = [
+            " Helper (Renderer)",
+            " Helper (Plugin)",
+            " Helper (GPU)",
+            " Helper",
+            " Renderer",
+            " Worker",
+            " Networking",
+        ]
+        for suffix in helperSuffixes {
+            if processName.hasSuffix(suffix) {
+                return String(processName.dropLast(suffix.count))
+            }
+        }
+
+        return processName
+    }
+
+    // MARK: - Icon Resolution
 
     /// Get the app icon for a given executable path.
     /// Walks up the path to find the enclosing .app bundle and uses its icon.
@@ -21,12 +77,19 @@ final class AppIconCache {
             return fallbackIcon
         }
 
-        if let cached = cache[exePath] {
+        lock.lock()
+        if let cached = iconCache[exePath] {
+            lock.unlock()
             return cached
         }
+        lock.unlock()
 
         let icon = resolveIcon(for: exePath)
-        cache[exePath] = icon
+
+        lock.lock()
+        iconCache[exePath] = icon
+        lock.unlock()
+
         return icon
     }
 
@@ -38,16 +101,46 @@ final class AppIconCache {
             .frame(width: size, height: size)
     }
 
-    private func resolveIcon(for exePath: String) -> NSImage {
-        // Walk up path components looking for a .app bundle
+    // MARK: - Private Helpers
+
+    /// Find the **outermost** `.app` bundle by walking up path components.
+    /// This ensures nested helpers (e.g. `Brave Browser Helper.app` inside `Brave Browser.app`)
+    /// resolve to the parent application.
+    private func outermostAppBundle(for exePath: String) -> String? {
+        var outermost: String? = nil
         var path = exePath
         while !path.isEmpty && path != "/" {
             if path.hasSuffix(".app") {
-                let icon = NSWorkspace.shared.icon(forFile: path)
-                icon.size = NSSize(width: 32, height: 32)
-                return icon
+                outermost = path
             }
             path = (path as NSString).deletingLastPathComponent
+        }
+        return outermost
+    }
+
+    /// Read the display name from a `.app` bundle's Info.plist.
+    /// Prefers `CFBundleDisplayName`, falls back to `CFBundleName`, then the directory name.
+    private func displayName(forBundleAt bundlePath: String) -> String {
+        let plistPath = (bundlePath as NSString).appendingPathComponent("Contents/Info.plist")
+        if let plist = NSDictionary(contentsOfFile: plistPath) {
+            if let displayName = plist["CFBundleDisplayName"] as? String, !displayName.isEmpty {
+                return displayName
+            }
+            if let bundleName = plist["CFBundleName"] as? String, !bundleName.isEmpty {
+                return bundleName
+            }
+        }
+        // Fallback: strip .app from the directory name
+        let dirName = (bundlePath as NSString).lastPathComponent
+        return dirName.hasSuffix(".app") ? String(dirName.dropLast(4)) : dirName
+    }
+
+    private func resolveIcon(for exePath: String) -> NSImage {
+        // Use the outermost .app bundle for icon resolution
+        if let bundlePath = outermostAppBundle(for: exePath) {
+            let icon = NSWorkspace.shared.icon(forFile: bundlePath)
+            icon.size = NSSize(width: 32, height: 32)
+            return icon
         }
 
         // No .app bundle found — try getting icon for the file directly

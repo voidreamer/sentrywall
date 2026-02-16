@@ -6,7 +6,7 @@ struct PreferencesView: View {
         TabView {
             GeneralTab()
                 .tabItem { Label("General", systemImage: "gearshape") }
-            ProtectionTab()
+            ProtectionModesView()
                 .tabItem { Label("Protection", systemImage: "shield.lefthalf.filled") }
             NotificationsTab()
                 .tabItem { Label("Notifications", systemImage: "bell") }
@@ -77,14 +77,6 @@ private struct GeneralTab: View {
             launchAtLogin = (SMAppService.mainApp.status == .enabled)
             defaultPolicyAllow = ConnectionMonitorVM.shared.getDefaultPolicy()
         }
-    }
-}
-
-// MARK: - Protection
-
-private struct ProtectionTab: View {
-    var body: some View {
-        ProtectionModesView()
     }
 }
 

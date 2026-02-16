@@ -94,8 +94,8 @@ struct MenuBarView: View {
             }
 
             Button("Preferences...") {
-                openWindow(id: "preferences")
-                activateApp(windowTitle: "Preferences")
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                activateApp(windowTitle: "Settings")
             }
 
             if updater.updateAvailable {
@@ -171,7 +171,7 @@ struct MenuBarView: View {
         var seen = Set<String>()
         var groups: [DeniedGroup] = []
         for conn in vm.recentlyDenied {
-            let name = conn.process.name
+            let name = AppIconCache.shared.resolvedAppName(processName: conn.process.name, exePath: conn.process.exe_path)
             guard !seen.contains(name) else { continue }
             seen.insert(name)
             groups.append(DeniedGroup(

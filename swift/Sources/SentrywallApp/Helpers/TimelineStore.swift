@@ -16,6 +16,10 @@ struct TimelineEntry: Identifiable {
 final class TimelineStore {
     static let shared = TimelineStore()
 
+    // SQLITE_TRANSIENT tells SQLite to copy the string data immediately,
+    // avoiding use-after-free from temporary NSString conversions.
+    private static let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+
     private var db: OpaquePointer?
     private var buffer: [(type: String, process: String, hostname: String?, remoteAddr: String, protocolName: String, category: String, verdict: String?)] = []
     private let bufferLimit = 10
@@ -80,7 +84,7 @@ final class TimelineStore {
 
     func recordEvent(_ event: ConnectionEvent, classifier: DomainClassifier) {
         switch event {
-        case .opened(let conn, _):
+        case .opened(let conn, _, _):
             let cat = classifier.classify(conn.hostname)
             record(
                 type: "opened",
@@ -91,7 +95,7 @@ final class TimelineStore {
                 category: cat.label,
                 verdict: conn.verdict?.action == .Deny ? "denied" : "allowed"
             )
-        case .closed(let connId, let proc, _):
+        case .closed(let connId, let proc, _, _):
             record(
                 type: "closed",
                 process: proc.name,
@@ -101,7 +105,7 @@ final class TimelineStore {
                 category: "unknown",
                 verdict: nil
             )
-        case .stateChanged(let connId, let proc, _, _, _):
+        case .stateChanged(let connId, let proc, _, _, _, _):
             record(
                 type: "stateChanged",
                 process: proc.name,
@@ -130,20 +134,21 @@ final class TimelineStore {
 
         let now = Date().timeIntervalSince1970
 
+        let transient = Self.SQLITE_TRANSIENT
         for entry in entries {
             sqlite3_bind_double(stmt, 1, now)
-            sqlite3_bind_text(stmt, 2, (entry.type as NSString).utf8String, -1, nil)
-            sqlite3_bind_text(stmt, 3, (entry.process as NSString).utf8String, -1, nil)
+            sqlite3_bind_text(stmt, 2, (entry.type as NSString).utf8String, -1, transient)
+            sqlite3_bind_text(stmt, 3, (entry.process as NSString).utf8String, -1, transient)
             if let hostname = entry.hostname {
-                sqlite3_bind_text(stmt, 4, (hostname as NSString).utf8String, -1, nil)
+                sqlite3_bind_text(stmt, 4, (hostname as NSString).utf8String, -1, transient)
             } else {
                 sqlite3_bind_null(stmt, 4)
             }
-            sqlite3_bind_text(stmt, 5, (entry.remoteAddr as NSString).utf8String, -1, nil)
-            sqlite3_bind_text(stmt, 6, (entry.protocolName as NSString).utf8String, -1, nil)
-            sqlite3_bind_text(stmt, 7, (entry.category as NSString).utf8String, -1, nil)
+            sqlite3_bind_text(stmt, 5, (entry.remoteAddr as NSString).utf8String, -1, transient)
+            sqlite3_bind_text(stmt, 6, (entry.protocolName as NSString).utf8String, -1, transient)
+            sqlite3_bind_text(stmt, 7, (entry.category as NSString).utf8String, -1, transient)
             if let verdict = entry.verdict {
-                sqlite3_bind_text(stmt, 8, (verdict as NSString).utf8String, -1, nil)
+                sqlite3_bind_text(stmt, 8, (verdict as NSString).utf8String, -1, transient)
             } else {
                 sqlite3_bind_null(stmt, 8)
             }
@@ -168,25 +173,9 @@ final class TimelineStore {
         queue.sync { self.flushBuffer() }
 
         var conditions: [String] = []
-        var bindings: [(Int32, String)] = []
-        var bindIdx: Int32 = 1
-
-        if let processName {
-            conditions.append("process = ?")
-            bindings.append((bindIdx, processName))
-            bindIdx += 1
-        }
-        if let hostname {
-            conditions.append("hostname LIKE ?")
-            bindings.append((bindIdx, "%\(hostname)%"))
-            bindIdx += 1
-        }
-        if since != nil {
-            conditions.append("timestamp >= ?")
-            // We'll bind this as double separately
-            _ = bindIdx
-            bindIdx += 1
-        }
+        if processName != nil { conditions.append("process = ?") }
+        if hostname != nil { conditions.append("hostname LIKE ?") }
+        if since != nil { conditions.append("timestamp >= ?") }
 
         var sql = "SELECT id, timestamp, type, process, hostname, remote_addr, protocol, category, verdict FROM events"
         if !conditions.isEmpty {
@@ -197,13 +186,18 @@ final class TimelineStore {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
 
-        for (idx, value) in bindings {
-            sqlite3_bind_text(stmt, idx, (value as NSString).utf8String, -1, nil)
+        let transient = Self.SQLITE_TRANSIENT
+        var idx: Int32 = 1
+        if let processName {
+            sqlite3_bind_text(stmt, idx, (processName as NSString).utf8String, -1, transient)
+            idx += 1
+        }
+        if let hostname {
+            sqlite3_bind_text(stmt, idx, ("%\(hostname)%" as NSString).utf8String, -1, transient)
+            idx += 1
         }
         if let since {
-            // Bind the since date (it's the last binding if present)
-            let sinceIdx = Int32(bindings.count + 1)
-            sqlite3_bind_double(stmt, sinceIdx, since.timeIntervalSince1970)
+            sqlite3_bind_double(stmt, idx, since.timeIntervalSince1970)
         }
 
         var results: [TimelineEntry] = []

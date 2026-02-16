@@ -10,7 +10,7 @@ enum RuleExporter {
     static func exportRules(_ rules: [FirewallRule], to url: URL) throws {
         let exportFile = RuleExportFile(
             version: 1,
-            exported_at: ISO8601DateFormatter().string(from: Date()),
+            exported_at: ConnectionMonitorVM.iso8601Formatter.string(from: Date()),
             rules: rules
         )
         let encoder = JSONEncoder()

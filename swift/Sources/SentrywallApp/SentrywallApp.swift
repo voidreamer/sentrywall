@@ -8,7 +8,7 @@ struct SentrywallApp: App {
     @State private var licenseManager = LicenseManager.shared
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: "main") {
             ContentView()
                 .environment(vm)
                 .onAppear {
@@ -19,8 +19,7 @@ struct SentrywallApp: App {
                     }
                     // Check for updates
                     UpdateChecker.shared.checkOnLaunchIfNeeded()
-                    // Request notification permission
-                    NotificationManager.shared.requestPermission()
+                    NotificationManager.shared.markReady()
                     // Check license/trial
                     licenseManager.checkOnLaunch()
                     // Refresh blocklist subscriptions if needed
@@ -50,11 +49,6 @@ struct SentrywallApp: App {
 
         Window("Rules", id: "rules") {
             RuleListView()
-                .environment(vm)
-        }
-
-        Window("Preferences", id: "preferences") {
-            PreferencesView()
                 .environment(vm)
         }
 

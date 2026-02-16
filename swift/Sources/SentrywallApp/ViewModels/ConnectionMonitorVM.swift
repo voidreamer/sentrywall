@@ -14,17 +14,17 @@ final class ConnectionMonitorVM {
     var showTCP: Bool = true
     var showUDP: Bool = true
     var showListen: Bool = true
-    var selectedProcessName: String? = nil
-    var selectedConnectionId: String? = nil
-    var detailConnection: Connection? = nil
+    var selectedProcessName: String?
+    var selectedConnectionId: String?
+    var detailConnection: Connection?
     var isPaused: Bool = false
     var showEventLog: Bool = false
     var showMap: Bool = false
-    var selectedGeoAnnotationId: String? = nil
+    var selectedGeoAnnotationId: String?
     var mapCameraPosition: MapCameraPosition = .automatic
 
     // User location (for map feature)
-    var userLocation: CLLocationCoordinate2D? = nil
+    var userLocation: CLLocationCoordinate2D?
 
     func requestUserLocation() {
         let provider = UserLocationProvider.shared
@@ -106,15 +106,15 @@ final class ConnectionMonitorVM {
         connections = snapshot
         // Sample per-process bandwidth off the main render path to avoid
         // mutating multiple @Observable properties in one call (breaks Map).
-        let snapshotForBandwidth = snapshot
         DispatchQueue.global(qos: .utility).async {
-            let bw = PerAppBandwidth.shared
-            bw.sample(snapshotForBandwidth)
+            PerAppBandwidth.shared.sample(snapshot)
         }
         // Defer selection cleanup to next run-loop tick to break re-entrant cascade
         DispatchQueue.main.async { [self] in
             if let name = selectedProcessName,
-               !connections.contains(where: { $0.process.name == name }) {
+               !connections.contains(where: {
+                   (AppIconCache.shared.resolvedAppName(processName: $0.process.name, exePath: $0.process.exe_path)) == name
+               }) {
                 selectedProcessName = nil
             }
             if let id = selectedConnectionId,
@@ -128,9 +128,8 @@ final class ConnectionMonitorVM {
 
         // Process behavioral baseline off the main render path to avoid
         // mutating multiple @Observable properties in one call (breaks Map).
-        let snapshotCopy = snapshot
         DispatchQueue.global(qos: .utility).async {
-            let alerts = BehaviorTracker.shared.processSnapshot(snapshotCopy)
+            let alerts = BehaviorTracker.shared.processSnapshot(snapshot)
             guard !alerts.isEmpty else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
@@ -147,7 +146,7 @@ final class ConnectionMonitorVM {
                             remote_host: .hostname(domain),
                             remote_port: .any,
                             protocol: .any,
-                            created_at: ISO8601DateFormatter().string(from: Date()),
+                            created_at: Self.iso8601Formatter.string(from: Date()),
                             notes: "auto:behavior"
                         )
                     }
@@ -217,9 +216,7 @@ final class ConnectionMonitorVM {
 
     func importRules(_ rules: [FirewallRule]) {
         for rule in rules {
-            // Assign new IDs to avoid collisions
-            var imported = rule
-            imported = FirewallRule(
+            let imported = FirewallRule(
                 id: UUID().uuidString,
                 name: rule.name,
                 enabled: rule.enabled,
@@ -228,7 +225,7 @@ final class ConnectionMonitorVM {
                 remote_host: rule.remote_host,
                 remote_port: rule.remote_port,
                 protocol: rule.protocol,
-                created_at: ISO8601DateFormatter().string(from: Date()),
+                created_at: Self.iso8601Formatter.string(from: Date()),
                 notes: rule.notes
             )
             if let data = try? JSONEncoder().encode(imported),
@@ -290,24 +287,6 @@ final class ConnectionMonitorVM {
         return connections.first { $0.id == id }
     }
 
-    /// Connections for the currently selected process (respects domain-level sidebar selection)
-    var selectedProcessConnections: [Connection] {
-        sidebarFilteredConnections
-    }
-
-    /// Process names grouped with connection counts, sorted: pinned first, then alphabetical (stable)
-    var processGroups: [(name: String, count: Int, pinned: Bool)] {
-        var counts: [String: Int] = [:]
-        for conn in filteredConnections {
-            counts[conn.process.name, default: 0] += 1
-        }
-        return counts.map { (name: $0.key, count: $0.value, pinned: pinnedProcesses.contains($0.key)) }
-            .sorted { lhs, rhs in
-                if lhs.pinned != rhs.pinned { return lhs.pinned }
-                return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
-            }
-    }
-
     // MARK: - Map navigation
 
     func snapToConnection(_ connection: Connection) {
@@ -362,14 +341,13 @@ final class ConnectionMonitorVM {
         let connections: [Connection]
         var count: Int { connections.count }
         var hasDenied: Bool { connections.contains { $0.verdict?.action == .Deny } }
-        var hasAllowed: Bool { connections.allSatisfy { $0.verdict?.action == .Allow } }
     }
 
     var geoAnnotations: [GeoAnnotation] {
         // Group connections by rounded coordinates (~0.5 degree grid for clustering)
         var clusters: [String: (lat: Double, lng: Double, label: String, conns: [Connection])] = [:]
 
-        for conn in selectedProcessConnections {
+        for conn in sidebarFilteredConnections {
             guard let geo = conn.geo else { continue }
             // Round to 0.5-degree grid
             let gridLat = (geo.latitude * 2).rounded() / 2
@@ -417,7 +395,7 @@ final class ConnectionMonitorVM {
     var recentActivity: [(name: String, count: Int, exePath: String?)] {
         var counts: [String: (count: Int, exePath: String?)] = [:]
         for conn in filteredConnections {
-            let name = conn.process.name
+            let name = AppIconCache.shared.resolvedAppName(processName: conn.process.name, exePath: conn.process.exe_path)
             if var entry = counts[name] {
                 entry.count += 1
                 counts[name] = entry
@@ -438,10 +416,10 @@ final class ConnectionMonitorVM {
     }
 
     var deniedCount: Int {
-        recentlyDenied.count
+        connections.count(where: { $0.verdict?.action == .Deny })
     }
 
-    private static func formatRate(_ bytesPerSec: UInt64) -> String {
+    static func formatRate(_ bytesPerSec: UInt64) -> String {
         let value = Double(bytesPerSec)
         if value >= 1_000_000_000 {
             return String(format: "%.1f GB/s", value / 1_000_000_000)
@@ -454,7 +432,7 @@ final class ConnectionMonitorVM {
         }
     }
 
-    private static func formatRateShort(_ bytesPerSec: UInt64) -> String {
+    static func formatRateShort(_ bytesPerSec: UInt64) -> String {
         let value = Double(bytesPerSec)
         if value >= 1_000_000_000 {
             return String(format: "%.1fG", value / 1_000_000_000)
@@ -467,14 +445,17 @@ final class ConnectionMonitorVM {
         }
     }
 
+    /// Shared ISO8601 date formatter (avoid repeated allocations)
+    static let iso8601Formatter = ISO8601DateFormatter()
+
     // MARK: - Stats
 
     var tcpCount: Int {
-        connections.filter { $0.connId.protocol == .Tcp }.count
+        connections.count(where: { $0.connId.protocol == .Tcp })
     }
 
     var udpCount: Int {
-        connections.filter { $0.connId.protocol == .Udp }.count
+        connections.count(where: { $0.connId.protocol == .Udp })
     }
 
     var totalCount: Int {
@@ -499,10 +480,6 @@ final class ConnectionMonitorVM {
 
     var uniqueDomainCount: Int {
         Set(connections.compactMap { $0.hostname }).count
-    }
-
-    var allowedCount: Int {
-        connections.filter { $0.verdict?.action == .Allow }.count
     }
 
     var topDomains: [(domain: String, count: Int, category: DomainCategory)] {
@@ -598,7 +575,7 @@ final class ConnectionMonitorVM {
                 remote_host: .hostname(domain),
                 remote_port: .any,
                 protocol: .any,
-                created_at: ISO8601DateFormatter().string(from: Date()),
+                created_at: Self.iso8601Formatter.string(from: Date()),
                 notes: tag
             )
             if let data = try? JSONEncoder().encode(rule),
@@ -626,6 +603,66 @@ final class ConnectionMonitorVM {
             return !getDefaultPolicy()
         }
         return rules.contains { $0.notes == mode.ruleTag && $0.enabled }
+    }
+
+    // MARK: - Sidebar Quick Rules
+
+    /// Find an existing sidebar-created rule matching process + domain + action.
+    func findSidebarRule(forProcess processName: String, domain: String, action: RuleAction) -> FirewallRule? {
+        let hostPattern = "*." + domain
+        return rules.first { rule in
+            guard rule.enabled, rule.notes == "auto:sidebar", rule.action == action else { return false }
+            // Match process
+            switch rule.process {
+            case .name(let pattern):
+                if pattern != processName && pattern != processName + "*" { return false }
+            default:
+                return false
+            }
+            // Match host
+            switch rule.remote_host {
+            case .hostname(let h):
+                return h == domain || h == hostPattern
+            default:
+                return false
+            }
+        }
+    }
+
+    /// Toggle a sidebar rule: remove if it already exists, create if it doesn't.
+    func quickToggleRule(process processName: String, childCount: Int, domain: String, action: RuleAction) {
+        if let existing = findSidebarRule(forProcess: processName, domain: domain, action: action) {
+            removeRule(id: existing.id)
+        } else {
+            // Remove opposing sidebar rule if present (e.g. remove allow when adding deny)
+            let opposing: RuleAction = action == .Deny ? .Allow : .Deny
+            if let opposingRule = findSidebarRule(forProcess: processName, domain: domain, action: opposing) {
+                removeRule(id: opposingRule.id)
+            }
+
+            let processMatcher: ProcessMatcher = childCount > 1
+                ? .name(processName + "*")
+                : .name(processName)
+
+            let hostMatcher: HostMatcher = .hostname("*." + domain)
+
+            let rule = FirewallRule(
+                id: UUID().uuidString,
+                name: "\(action == .Deny ? "Deny" : "Allow") \(domain) for \(processName)",
+                enabled: true,
+                action: action,
+                process: processMatcher,
+                remote_host: hostMatcher,
+                remote_port: .any,
+                protocol: .any,
+                created_at: Self.iso8601Formatter.string(from: Date()),
+                notes: "auto:sidebar"
+            )
+            if let data = try? JSONEncoder().encode(rule),
+               let json = String(data: data, encoding: .utf8) {
+                addRule(json)
+            }
+        }
     }
 
     // MARK: - Firewall Mode Presets
@@ -676,6 +713,7 @@ final class ConnectionMonitorVM {
         let connectionCount: Int
         let domains: [DomainGroup]
         let exePath: String?
+        let childProcessNames: Set<String>
         var id: String { name }
     }
 
@@ -684,22 +722,27 @@ final class ConnectionMonitorVM {
         let connectionCount: Int
         let category: DomainCategory
         let hasDenied: Bool
+        /// An explicit sidebar-created deny rule exists for this process+domain
+        let hasDenyRule: Bool
+        /// An explicit sidebar-created allow rule exists for this process+domain
+        let hasAllowRule: Bool
         var id: String { domain }
     }
 
     var processGroupsDetailed: [ProcessGroup] {
-        var grouped: [String: (exePath: String?, conns: [Connection])] = [:]
+        var grouped: [String: (exePath: String?, childNames: Set<String>, conns: [Connection])] = [:]
 
         for conn in filteredConnections {
-            let name = conn.process.name
-            if grouped[name] == nil {
-                grouped[name] = (exePath: conn.process.exe_path, conns: [conn])
+            let appName = AppIconCache.shared.resolvedAppName(processName: conn.process.name, exePath: conn.process.exe_path)
+            if grouped[appName] == nil {
+                grouped[appName] = (exePath: conn.process.exe_path, childNames: [conn.process.name], conns: [conn])
             } else {
-                grouped[name]!.conns.append(conn)
+                grouped[appName]!.childNames.insert(conn.process.name)
+                grouped[appName]!.conns.append(conn)
             }
         }
 
-        return grouped.map { (name, info) in
+        return grouped.map { (appName, info) in
             // Build domain sub-groups
             var domainCounts: [String: (count: Int, hasDenied: Bool)] = [:]
             for conn in info.conns {
@@ -719,16 +762,23 @@ final class ConnectionMonitorVM {
                     domain: domain,
                     connectionCount: info.count,
                     category: classifier.classify(domain),
-                    hasDenied: info.hasDenied
+                    hasDenied: info.hasDenied,
+                    hasDenyRule: findSidebarRule(forProcess: appName, domain: domain, action: .Deny) != nil,
+                    hasAllowRule: findSidebarRule(forProcess: appName, domain: domain, action: .Allow) != nil
                 )
             }.sorted { $0.connectionCount > $1.connectionCount }
 
+            // Auto-promote pinned child process names to the app name
+            let isPinned = pinnedProcesses.contains(appName) ||
+                info.childNames.contains(where: { pinnedProcesses.contains($0) })
+
             return ProcessGroup(
-                name: name,
-                pinned: pinnedProcesses.contains(name),
+                name: appName,
+                pinned: isPinned,
                 connectionCount: info.conns.count,
                 domains: domains,
-                exePath: info.exePath
+                exePath: info.exePath,
+                childProcessNames: info.childNames
             )
         }.sorted { lhs, rhs in
             if lhs.pinned != rhs.pinned { return lhs.pinned }
@@ -745,16 +795,32 @@ final class ConnectionMonitorVM {
 
     var sidebarSelection: SidebarSelection = .all
 
+    /// Resolve the set of raw process names that belong to a given app group name.
+    private func childProcessNames(for appName: String) -> Set<String> {
+        var names = Set<String>()
+        for conn in filteredConnections {
+            let resolved = AppIconCache.shared.resolvedAppName(processName: conn.process.name, exePath: conn.process.exe_path)
+            if resolved == appName {
+                names.insert(conn.process.name)
+            }
+        }
+        // Also include the appName itself in case it matches a raw process name directly
+        names.insert(appName)
+        return names
+    }
+
     /// Connections filtered by sidebar selection (process + optional domain)
     var sidebarFilteredConnections: [Connection] {
         switch sidebarSelection {
         case .all:
             return filteredConnections
         case .process(let name):
-            return filteredConnections.filter { $0.process.name == name }
+            let children = childProcessNames(for: name)
+            return filteredConnections.filter { children.contains($0.process.name) }
         case .domain(let process, let domain):
+            let children = childProcessNames(for: process)
             return filteredConnections.filter { (conn: Connection) -> Bool in
-                guard conn.process.name == process else { return false }
+                guard children.contains(conn.process.name) else { return false }
                 if let hostname = conn.hostname {
                     return DomainClassifier.baseDomain(hostname) == domain
                 } else {

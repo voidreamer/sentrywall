@@ -70,7 +70,6 @@ struct SuggestionBanner: View {
         switch suggestion.type {
         case .blockTrackers: return "eye.trianglebadge.exclamationmark"
         case .blockNewDomain: return "globe.badge.chevron.backward"
-        case .protectProcess: return "shield.lefthalf.filled"
         }
     }
 }
