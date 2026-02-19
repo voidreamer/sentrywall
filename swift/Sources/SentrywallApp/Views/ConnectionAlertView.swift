@@ -1,10 +1,37 @@
 import SwiftUI
 
+/// Duration options for temporary rules
+enum RuleDuration: String, CaseIterable {
+    case permanent = "Forever"
+    case fifteenMin = "15 min"
+    case oneHour = "1 hour"
+    case eightHours = "8 hours"
+    case oneDay = "24 hours"
+
+    var seconds: TimeInterval? {
+        switch self {
+        case .permanent: return nil
+        case .fifteenMin: return 900
+        case .oneHour: return 3600
+        case .eightHours: return 28800
+        case .oneDay: return 86400
+        }
+    }
+
+    var expiresAt: String? {
+        guard let secs = seconds else { return nil }
+        let date = Date().addingTimeInterval(secs)
+        return ISO8601DateFormatter().string(from: date)
+    }
+}
+
 /// Floating alert window shown when a new process connects for the first time.
 /// Presents process info, connection details, and Allow/Deny actions.
 struct ConnectionAlertView: View {
     @Environment(ConnectionMonitorVM.self) private var vm
     @State private var alertManager = ConnectionAlertManager.shared
+    @State private var selectedDuration: RuleDuration = .permanent
+    @State private var showDurationPicker = false
 
     var body: some View {
         if let alert = alertManager.pendingAlert {
@@ -17,7 +44,6 @@ struct ConnectionAlertView: View {
         VStack(spacing: 0) {
             // Header
             HStack(spacing: 12) {
-                // Process icon
                 ZStack {
                     Circle()
                         .fill(.orange.opacity(0.15))
@@ -37,7 +63,6 @@ struct ConnectionAlertView: View {
 
                 Spacer()
 
-                // Queue count
                 if !alertManager.alertQueue.isEmpty {
                     Text("+\(alertManager.alertQueue.count)")
                         .font(.system(size: 11, weight: .semibold))
@@ -66,12 +91,49 @@ struct ConnectionAlertView: View {
 
             Divider()
 
+            // Duration picker
+            VStack(spacing: 8) {
+                HStack {
+                    Image(systemName: "clock")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    Text("Duration")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+
+                HStack(spacing: 6) {
+                    ForEach(RuleDuration.allCases, id: \.self) { duration in
+                        Button {
+                            selectedDuration = duration
+                        } label: {
+                            Text(duration.rawValue)
+                                .font(.system(size: 11, weight: .medium))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(selectedDuration == duration ? Color.accentColor.opacity(0.2) : Color.clear)
+                                .clipShape(Capsule())
+                                .overlay(
+                                    Capsule()
+                                        .stroke(selectedDuration == duration ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+
+            Divider()
+
             // Actions
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
-                    // Deny button
                     Button {
-                        if let rule = alertManager.denyProcess(remember: true) {
+                        if var rule = alertManager.denyProcess(remember: true) {
+                            rule.expires_at = selectedDuration.expiresAt
                             if let json = try? JSONEncoder().encode(rule),
                                let jsonStr = String(data: json, encoding: .utf8) {
                                 vm.addRule(jsonStr)
@@ -85,7 +147,6 @@ struct ConnectionAlertView: View {
                     .tint(.red)
                     .controlSize(.large)
 
-                    // Allow button
                     Button {
                         alertManager.allowProcess(remember: true)
                     } label: {
@@ -100,7 +161,8 @@ struct ConnectionAlertView: View {
                 // Secondary actions
                 HStack(spacing: 16) {
                     Button("Deny this connection only") {
-                        if let rule = alertManager.denyConnection() {
+                        if var rule = alertManager.denyConnection() {
+                            rule.expires_at = selectedDuration.expiresAt
                             if let json = try? JSONEncoder().encode(rule),
                                let jsonStr = String(data: json, encoding: .utf8) {
                                 vm.addRule(jsonStr)
@@ -121,7 +183,7 @@ struct ConnectionAlertView: View {
             }
             .padding(20)
         }
-        .frame(width: 420)
+        .frame(width: 440)
         .background(.ultraThickMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .shadow(color: .black.opacity(0.3), radius: 20, x: 0, y: 10)

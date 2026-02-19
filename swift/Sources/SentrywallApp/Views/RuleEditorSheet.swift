@@ -14,6 +14,7 @@ struct RuleEditorSheet: View {
     @State private var hostPattern: String = ""
     @State private var portText: String = ""
     @State private var protocolFilter: ProtocolFilter = .any
+    @State private var ruleDuration: RuleDuration = .permanent
 
     private enum Field { case name }
     @FocusState private var focusedField: Field?
@@ -43,6 +44,20 @@ struct RuleEditorSheet: View {
                         Text("UDP").tag(ProtocolFilter.udp)
                     }
                 }
+
+                Section("Duration") {
+                    Picker("Expires", selection: $ruleDuration) {
+                        ForEach(RuleDuration.allCases, id: \.self) { duration in
+                            Text(duration.rawValue).tag(duration)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    if ruleDuration != .permanent {
+                        Text("Rule will auto-expire after \(ruleDuration.rawValue)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
             .formStyle(.grouped)
 
@@ -65,7 +80,7 @@ struct RuleEditorSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 450, height: 360)
+        .frame(width: 450, height: 440)
         .onAppear {
             if let rule = existingRule {
                 populateFromRule(rule)
@@ -124,6 +139,7 @@ struct RuleEditorSheet: View {
             updated.remote_host = host
             updated.remote_port = port
             updated.protocol = protocolFilter
+            updated.expires_at = ruleDuration.expiresAt
             if let json = try? JSONEncoder().encode(updated),
                let jsonStr = String(data: json, encoding: .utf8) {
                 vm.updateRule(jsonStr)
@@ -142,7 +158,8 @@ struct RuleEditorSheet: View {
                 remote_port: port,
                 protocol: protocolFilter,
                 created_at: now,
-                notes: nil
+                notes: nil,
+                expires_at: ruleDuration.expiresAt
             )
             if let json = try? JSONEncoder().encode(newRule),
                let jsonStr = String(data: json, encoding: .utf8) {
