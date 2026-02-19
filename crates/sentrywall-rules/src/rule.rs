@@ -54,6 +54,9 @@ pub struct Rule {
     pub protocol: ProtocolFilter,
     pub created_at: DateTime<Utc>,
     pub notes: Option<String>,
+    /// Optional expiry time — rule auto-disables after this timestamp
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<DateTime<Utc>>,
 }
 
 impl Rule {
@@ -69,6 +72,14 @@ impl Rule {
             protocol: ProtocolFilter::Any,
             created_at: Utc::now(),
             notes: None,
+            expires_at: None,
         }
+    }
+
+    /// Check if this rule has expired
+    pub fn is_expired(&self) -> bool {
+        self.expires_at
+            .map(|exp| Utc::now() > exp)
+            .unwrap_or(false)
     }
 }

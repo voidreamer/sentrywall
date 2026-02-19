@@ -116,6 +116,13 @@ impl RuleEngine {
         rule.enabled = !rule.enabled;
         Ok(rule.enabled)
     }
+
+    /// Remove all expired temporary rules. Returns count of removed rules.
+    pub fn prune_expired(&mut self) -> usize {
+        let before = self.rules.len();
+        self.rules.retain(|r| !r.is_expired());
+        before - self.rules.len()
+    }
 }
 
 impl Default for RuleEngine {
@@ -129,6 +136,7 @@ mod tests {
     use super::*;
     use crate::matcher::{ConnectionInfo, ConnectionProtocol};
     use crate::rule::{ProcessMatcher, RuleAction};
+    use chrono::{Duration, Utc};
     use std::net::{IpAddr, Ipv4Addr};
 
     fn test_conn() -> ConnectionInfo {
@@ -254,5 +262,58 @@ mod tests {
         engine.add_rule(Rule::new("a".into(), RuleAction::Allow));
         engine.reorder(0, 5); // out of bounds
         assert_eq!(engine.rules()[0].name, "a");
+    }
+
+    #[test]
+    fn expired_rule_does_not_match() {
+
+        let mut rule = Rule::new("temp deny".into(), RuleAction::Deny);
+        rule.process = ProcessMatcher::Name("TestApp".into());
+        rule.expires_at = Some(Utc::now() - Duration::seconds(10));
+
+        let engine = RuleEngine::with_rules(vec![rule]);
+        let conn = ConnectionInfo {
+            process_name: "TestApp".into(),
+            ..test_conn()
+        };
+        let verdict = engine.evaluate(&conn);
+        assert_eq!(verdict.action, RuleAction::Allow);
+        assert!(verdict.matched_rule_id.is_none());
+    }
+
+    #[test]
+    fn non_expired_rule_matches() {
+
+        let mut rule = Rule::new("temp deny".into(), RuleAction::Deny);
+        rule.process = ProcessMatcher::Name("TestApp".into());
+        rule.expires_at = Some(Utc::now() + Duration::hours(1));
+
+        let engine = RuleEngine::with_rules(vec![rule]);
+        let conn = ConnectionInfo {
+            process_name: "TestApp".into(),
+            ..test_conn()
+        };
+        let verdict = engine.evaluate(&conn);
+        assert_eq!(verdict.action, RuleAction::Deny);
+    }
+
+    #[test]
+    fn prune_expired_removes_only_expired() {
+
+        let mut expired = Rule::new("expired".into(), RuleAction::Deny);
+        expired.expires_at = Some(Utc::now() - Duration::seconds(10));
+
+        let mut active = Rule::new("active".into(), RuleAction::Deny);
+        active.expires_at = Some(Utc::now() + Duration::hours(1));
+
+        let permanent = Rule::new("permanent".into(), RuleAction::Allow);
+
+        let mut engine = RuleEngine::with_rules(vec![expired, active, permanent]);
+        let pruned = engine.prune_expired();
+
+        assert_eq!(pruned, 1);
+        assert_eq!(engine.rules().len(), 2);
+        assert_eq!(engine.rules()[0].name, "active");
+        assert_eq!(engine.rules()[1].name, "permanent");
     }
 }

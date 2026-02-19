@@ -232,6 +232,8 @@ struct FirewallRule: Codable, Identifiable, Hashable {
     var `protocol`: ProtocolFilter
     let created_at: String
     var notes: String?
+    /// Optional expiry time (ISO 8601) — rule auto-disables after this timestamp
+    var expires_at: String?
 
     var criteriaSummary: String {
         let parts = [
@@ -242,5 +244,25 @@ struct FirewallRule: Codable, Identifiable, Hashable {
         ].filter { !$0.hasPrefix("Any") }
 
         return parts.isEmpty ? "All traffic" : parts.joined(separator: " / ")
+    }
+
+    /// Check if this rule has expired
+    var isExpired: Bool {
+        guard let expiresStr = expires_at else { return false }
+        let formatter = ISO8601DateFormatter()
+        guard let date = formatter.date(from: expiresStr) else { return false }
+        return Date() > date
+    }
+
+    /// Human-readable time remaining
+    var timeRemaining: String? {
+        guard let expiresStr = expires_at else { return nil }
+        let formatter = ISO8601DateFormatter()
+        guard let date = formatter.date(from: expiresStr) else { return nil }
+        let remaining = date.timeIntervalSince(Date())
+        if remaining <= 0 { return "Expired" }
+        if remaining < 3600 { return "\(Int(remaining / 60))m left" }
+        if remaining < 86400 { return "\(Int(remaining / 3600))h left" }
+        return "\(Int(remaining / 86400))d left"
     }
 }

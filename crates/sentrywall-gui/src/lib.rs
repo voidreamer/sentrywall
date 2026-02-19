@@ -329,13 +329,28 @@ async fn run_monitor(
     let engine_snap = rule_engine;
     let snapshot_task = tokio::spawn(async move {
         let mut notified_blocked: HashSet<String> = HashSet::new();
+        let mut prune_counter: u32 = 0;
 
         while let Some(snapshot) = snapshot_rx.recv().await {
             if paused_snap.load(Ordering::Relaxed) {
                 continue;
             }
 
-            let engine = engine_snap.lock().unwrap();
+            let mut engine = engine_snap.lock().unwrap();
+
+            // Prune expired temporary rules every ~60 seconds
+            prune_counter += 1;
+            if prune_counter >= 60 {
+                prune_counter = 0;
+                let pruned = engine.prune_expired();
+                if pruned > 0 {
+                    tracing::info!("Pruned {} expired rule(s)", pruned);
+                    // Re-serialize rules to Swift so UI updates
+                    let rules_json = serde_json::to_string(engine.rules())
+                        .unwrap_or_else(|_| "[]".into());
+                    ffi::swift_on_rules_changed(rules_json);
+                }
+            }
             let judged: Vec<JudgedConnection> = snapshot
                 .iter()
                 .map(|conn| {

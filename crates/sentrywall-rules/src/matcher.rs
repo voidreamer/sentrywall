@@ -28,6 +28,11 @@ impl Rule {
             return false;
         }
 
+        // Skip expired temporary rules
+        if self.is_expired() {
+            return false;
+        }
+
         if !match_protocol(&self.protocol, conn.protocol) {
             return false;
         }
