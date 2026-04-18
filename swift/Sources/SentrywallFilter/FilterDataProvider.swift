@@ -5,6 +5,7 @@ class FilterDataProvider: NEFilterDataProvider {
     private let logger = Logger(subsystem: "com.sentrywall.filter", category: "FilterDataProvider")
     private var ruleMatcher = RuleMatcher()
     private var notifyToken: Int32 = 0
+    private var rulesPollTimer: DispatchSourceTimer?
 
     override func startFilter(completionHandler: @escaping (Error?) -> Void) {
         logger.info("Starting content filter")
@@ -23,7 +24,12 @@ class FilterDataProvider: NEFilterDataProvider {
         }
 
         if result != NOTIFY_STATUS_OK {
-            logger.error("Failed to register for rules-changed notification: \(result)")
+            // Darwin notifications are best-effort and *can* fail (e.g. if the
+            // system has too many registered tokens). Fall back to polling the
+            // rules file's mtime every 5s so the extension doesn't get stuck
+            // on a stale ruleset for the rest of the session.
+            logger.error("Failed to register for rules-changed notification: \(result); falling back to mtime polling")
+            startRulesPolling()
         }
 
         // Configure the filter — we handle all new flows in handleNewFlow
@@ -47,7 +53,32 @@ class FilterDataProvider: NEFilterDataProvider {
             notifyToken = 0
         }
 
+        rulesPollTimer?.cancel()
+        rulesPollTimer = nil
+
         completionHandler()
+    }
+
+    /// Fallback to Darwin-notification-based reloads: re-read `rules.json` if
+    /// its mtime changes. Only armed when notify_register_dispatch failed.
+    private func startRulesPolling() {
+        let home = NSHomeDirectory()
+        let path = "\(home)/Library/Application Support/Sentrywall/rules.json"
+        var lastMtime: Date?
+
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+        timer.schedule(deadline: .now() + 5, repeating: 5)
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            let attrs = try? FileManager.default.attributesOfItem(atPath: path)
+            let mtime = attrs?[.modificationDate] as? Date
+            if mtime != lastMtime {
+                lastMtime = mtime
+                self.ruleMatcher.loadRules()
+            }
+        }
+        timer.resume()
+        rulesPollTimer = timer
     }
 
     override func handleNewFlow(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {

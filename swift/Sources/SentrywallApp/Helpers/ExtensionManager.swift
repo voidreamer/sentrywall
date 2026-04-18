@@ -20,6 +20,12 @@ class ExtensionManager: NSObject {
     private let logger = Logger(subsystem: "com.sentrywall.app", category: "ExtensionManager")
     private let extensionIdentifier = "com.sentrywall.filter"
 
+    /// Flag to serialize enable/disable toggles. The underlying NE APIs use
+    /// async completion handlers, so without this flag a fast second toggle
+    /// could race against an in-flight `saveToPreferences` and leave
+    /// `filterState` inconsistent with the actual NE state.
+    private var toggleInFlight: Bool = false
+
     override init() {
         super.init()
         checkCurrentState()
@@ -38,6 +44,11 @@ class ExtensionManager: NSObject {
     }
 
     func enableFilter() {
+        guard !toggleInFlight else {
+            logger.info("enableFilter ignored: another toggle is in flight")
+            return
+        }
+        toggleInFlight = true
         logger.info("Enabling content filter")
 
         NEFilterManager.shared().loadFromPreferences { [weak self] error in
@@ -45,6 +56,7 @@ class ExtensionManager: NSObject {
             if let error {
                 logger.error("Failed to load filter preferences: \(error.localizedDescription)")
                 filterState = .error(error.localizedDescription)
+                toggleInFlight = false
                 return
             }
 
@@ -64,17 +76,24 @@ class ExtensionManager: NSObject {
                     logger.info("Content filter enabled")
                     filterState = .running
                 }
+                toggleInFlight = false
             }
         }
     }
 
     func disableFilter() {
+        guard !toggleInFlight else {
+            logger.info("disableFilter ignored: another toggle is in flight")
+            return
+        }
+        toggleInFlight = true
         logger.info("Disabling content filter")
 
         NEFilterManager.shared().loadFromPreferences { [weak self] error in
             guard let self else { return }
             if let error {
                 logger.error("Failed to load filter preferences: \(error.localizedDescription)")
+                toggleInFlight = false
                 return
             }
 
@@ -87,6 +106,7 @@ class ExtensionManager: NSObject {
                     logger.info("Content filter disabled")
                     filterState = .notInstalled
                 }
+                toggleInFlight = false
             }
         }
     }
