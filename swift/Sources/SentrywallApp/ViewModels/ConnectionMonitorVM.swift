@@ -60,6 +60,18 @@ final class ConnectionMonitorVM {
         decodeFailureCount &+= 1
     }
 
+    /// True when at least one enabled rule uses a `.country` host matcher.
+    /// The Network Extension cannot perform GeoIP lookups, so these rules are
+    /// informational — only connections surfaced through the main app get
+    /// flagged. UI uses this to show a soft warning in the rule editor.
+    var hasUnenforceableCountryRules: Bool {
+        rules.contains { rule in
+            guard rule.enabled else { return false }
+            if case .country = rule.remote_host { return true }
+            return false
+        }
+    }
+
     private var monitor: MonitorHandle?
 
     private static let maxEvents = 200

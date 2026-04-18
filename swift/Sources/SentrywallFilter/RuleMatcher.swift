@@ -31,6 +31,20 @@ class RuleMatcher {
             rules = file.rules
             lock.unlock()
             logger.info("Loaded \(file.rules.count) rules from \(path)")
+
+            // The NE cannot perform GeoIP lookups (no mmdb reader available
+            // in this process), so `.country` matchers silently never match
+            // here. Surface that clearly in the extension log so a user
+            // wondering why a country rule isn't enforced has something to
+            // find.
+            let countryRuleCount = file.rules.filter { rule in
+                guard rule.enabled else { return false }
+                if case .country = rule.remote_host { return true }
+                return false
+            }.count
+            if countryRuleCount > 0 {
+                logger.warning("\(countryRuleCount) country-based rule(s) loaded but cannot be enforced by the network extension (GeoIP unavailable here). These rules are informational only.")
+            }
         } catch {
             logger.error("Failed to load rules: \(error.localizedDescription)")
         }
@@ -80,9 +94,10 @@ class RuleMatcher {
         case .cidr(let cidrString):
             return matchesCIDR(cidrString, host: host)
         case .country:
-            // Country matching requires GeoIP lookup, which is handled by the
-            // main app's rule engine (Rust side). The network extension skips
-            // country rules and lets the app-level filter handle them.
+            // Country matching requires GeoIP lookup, which is unavailable in
+            // the NE process. We warn once at load time (see loadRules) rather
+            // than pretending the rule matched. Tracked for a future pass that
+            // will export country→CIDR lists from the main app.
             return false
         }
     }

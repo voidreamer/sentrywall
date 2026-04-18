@@ -70,6 +70,17 @@
 - [ ] App icon displays at all sizes
 - [ ] DMG opens correctly with drag-to-Applications layout
 
+## Known Limitations (post-review)
+
+- [ ] **Country rules only enforced in-app**: the Network Extension doesn't have
+      access to the GeoIP database, so `.country(code)` host matchers are
+      skipped in the NE (logged as a warning; see `RuleMatcher.swift`). Full
+      fix: export a country→CIDR list on rule change from the Rust side using
+      `maxminddb::Reader::within`, write it next to `rules.json`, and match
+      against it in `RuleMatcher.swift`.
+- [ ] **No Swift unit tests**: all Rust crates have unit tests; Swift side is
+      currently covered only by manual QA.
+
 ## Launch
 
 - [ ] Build final signed, notarized DMG
