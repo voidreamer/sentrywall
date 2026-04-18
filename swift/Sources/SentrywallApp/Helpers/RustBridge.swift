@@ -3,6 +3,16 @@ import os.log
 
 private let logger = Logger(subsystem: "com.sentrywall.app", category: "RustBridge")
 
+/// Record an FFI decode failure so the main app can surface that the Rust→Swift
+/// channel has become unreliable. We log the payload length — not the content —
+/// to avoid spilling anything that might be sensitive into the system log.
+private func recordDecodeFailure(channel: String, error: Error, payloadBytes: Int) {
+    logger.error("\(channel) decode error (\(payloadBytes) bytes): \(error.localizedDescription)")
+    DispatchQueue.main.async {
+        ConnectionMonitorVM.shared.recordDecodeFailure()
+    }
+}
+
 /// Called from Rust via FFI with a JSON-encoded Vec<Connection> snapshot
 func swift_on_snapshot(json: RustString) {
     let jsonString = json.toString()
@@ -12,7 +22,7 @@ func swift_on_snapshot(json: RustString) {
             let connections = try JSONDecoder().decode([Connection].self, from: data)
             ConnectionMonitorVM.shared.updateSnapshot(connections)
         } catch {
-            logger.error("snapshot decode error: \(error.localizedDescription)")
+            recordDecodeFailure(channel: "snapshot", error: error, payloadBytes: data.count)
         }
     }
 }
@@ -26,7 +36,7 @@ func swift_on_event(json: RustString) {
             let event = try JSONDecoder().decode(ConnectionEvent.self, from: data)
             ConnectionMonitorVM.shared.handleEvent(event)
         } catch {
-            logger.error("event decode error: \(error.localizedDescription)")
+            recordDecodeFailure(channel: "event", error: error, payloadBytes: data.count)
         }
     }
 }
@@ -40,7 +50,7 @@ func swift_on_bandwidth(json: RustString) {
             let sample = try JSONDecoder().decode(BandwidthSample.self, from: data)
             ConnectionMonitorVM.shared.addBandwidthSample(sample)
         } catch {
-            logger.error("bandwidth decode error: \(error.localizedDescription)")
+            recordDecodeFailure(channel: "bandwidth", error: error, payloadBytes: data.count)
         }
     }
 }
@@ -54,7 +64,7 @@ func swift_on_rules_changed(json: RustString) {
             let rules = try JSONDecoder().decode([FirewallRule].self, from: data)
             ConnectionMonitorVM.shared.updateRules(rules)
         } catch {
-            logger.error("rules decode error: \(error.localizedDescription)")
+            recordDecodeFailure(channel: "rules", error: error, payloadBytes: data.count)
         }
     }
 }
@@ -71,7 +81,7 @@ func swift_on_connection_blocked(json: RustString) {
                 remoteHost: conn.hostname ?? conn.remoteHost
             )
         } catch {
-            logger.error("blocked connection decode error: \(error.localizedDescription)")
+            recordDecodeFailure(channel: "blocked", error: error, payloadBytes: data.count)
         }
     }
 }

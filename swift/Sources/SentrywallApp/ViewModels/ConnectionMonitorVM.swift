@@ -47,10 +47,24 @@ final class ConnectionMonitorVM {
     // Rules
     var rules: [FirewallRule] = []
 
+    /// Number of FFI payloads that failed to decode since launch. Non-zero
+    /// means the Rust→Swift channel dropped data; surface this in About view
+    /// so a recurring regression isn't invisible.
+    var decodeFailureCount: Int = 0
+
+    /// Last FFI call that returned an error payload (e.g. update_rule_json
+    /// rejecting an invalid rule). Consumed by the UI for a transient banner.
+    var lastRuleError: String?
+
+    func recordDecodeFailure() {
+        decodeFailureCount &+= 1
+    }
+
     private var monitor: MonitorHandle?
 
     private static let maxEvents = 200
     private static let maxBandwidthSamples = 300 // 5 minutes at 1 Hz
+    private static let maxSuggestions = 100
 
     private init() {}
 
@@ -158,8 +172,22 @@ final class ConnectionMonitorVM {
                         priority: .high,
                         processName: alert.processName
                     ))
+                    self.trimSuggestions()
                 }
             }
+        }
+    }
+
+    /// Append suggestions, dropping the oldest entries if we exceed the cap.
+    func appendSuggestions(_ newSuggestions: [RuleSuggestion]) {
+        suggestions.append(contentsOf: newSuggestions)
+        trimSuggestions()
+    }
+
+    /// Keep `suggestions` bounded by `maxSuggestions`, dropping the oldest.
+    private func trimSuggestions() {
+        if suggestions.count > Self.maxSuggestions {
+            suggestions.removeFirst(suggestions.count - Self.maxSuggestions)
         }
     }
 
@@ -195,15 +223,18 @@ final class ConnectionMonitorVM {
     }
 
     func addRule(_ json: String) {
-        _ = monitor?.add_rule_json(json)
+        guard let result = monitor?.add_rule_json(json).toString() else { return }
+        checkRuleResponse(result)
     }
 
     func removeRule(id: String) {
-        _ = monitor?.remove_rule(id)
+        guard let result = monitor?.remove_rule(id).toString() else { return }
+        checkRuleResponse(result)
     }
 
     func toggleRule(id: String) {
-        _ = monitor?.toggle_rule(id)
+        guard let result = monitor?.toggle_rule(id).toString() else { return }
+        checkRuleResponse(result)
     }
 
     func reorderRule(from: Int, to: Int) {
@@ -211,7 +242,23 @@ final class ConnectionMonitorVM {
     }
 
     func updateRule(_ json: String) {
-        _ = monitor?.update_rule_json(json)
+        guard let result = monitor?.update_rule_json(json).toString() else { return }
+        checkRuleResponse(result)
+    }
+
+    /// The Rust FFI returns either `[...]` (success: serialized rules) or
+    /// `{"error": "..."}` (failure). Silently discarding the latter meant bad
+    /// rule payloads were a no-op in the UI; now we surface the message via
+    /// `lastRuleError` so the shell can render a banner.
+    private func checkRuleResponse(_ response: String) {
+        guard let data = response.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let message = obj["error"] as? String
+        else {
+            lastRuleError = nil
+            return
+        }
+        lastRuleError = message
     }
 
     func importRules(_ rules: [FirewallRule]) {
@@ -319,13 +366,17 @@ final class ConnectionMonitorVM {
             // Fit all annotations in view
             let lats = annotations.map { $0.coordinate.latitude }
             let lngs = annotations.map { $0.coordinate.longitude }
+            guard let minLat = lats.min(), let maxLat = lats.max(),
+                  let minLng = lngs.min(), let maxLng = lngs.max() else {
+                return
+            }
             let center = CLLocationCoordinate2D(
-                latitude: (lats.min()! + lats.max()!) / 2,
-                longitude: (lngs.min()! + lngs.max()!) / 2
+                latitude: (minLat + maxLat) / 2,
+                longitude: (minLng + maxLng) / 2
             )
             let span = MKCoordinateSpan(
-                latitudeDelta: max(10, (lats.max()! - lats.min()!) * 1.4),
-                longitudeDelta: max(10, (lngs.max()! - lngs.min()!) * 1.4)
+                latitudeDelta: max(10, (maxLat - minLat) * 1.4),
+                longitudeDelta: max(10, (maxLng - minLng) * 1.4)
             )
             mapCameraPosition = .region(MKCoordinateRegion(center: center, span: span))
             selectedGeoAnnotationId = nil

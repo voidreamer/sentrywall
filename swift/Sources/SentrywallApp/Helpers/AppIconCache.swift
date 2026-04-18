@@ -6,9 +6,19 @@ import SwiftUI
 final class AppIconCache {
     static let shared = AppIconCache()
 
-    private var iconCache: [String: NSImage] = [:]
-    private var nameCache: [String: String] = [:]
-    private let lock = NSLock()
+    /// NSCache gives us automatic eviction under memory pressure and a
+    /// configurable count limit — replaces the previous hand-rolled, unbounded
+    /// `[String: NSImage]` / `[String: String]` dictionaries.
+    private let iconCache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 512
+        return cache
+    }()
+    private let nameCache: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 512
+        return cache
+    }()
     private let fallbackIcon: NSImage
 
     private init() {
@@ -23,22 +33,16 @@ final class AppIconCache {
     /// Returns `nil` for system daemons / processes without an `.app` bundle.
     func appName(for exePath: String?) -> String? {
         guard let exePath = exePath, !exePath.isEmpty else { return nil }
+        let key = exePath as NSString
 
-        lock.lock()
-        if let cached = nameCache[exePath] {
-            lock.unlock()
-            return cached
+        if let cached = nameCache.object(forKey: key) {
+            return cached as String
         }
-        lock.unlock()
 
         guard let bundlePath = outermostAppBundle(for: exePath) else { return nil }
 
         let name = displayName(forBundleAt: bundlePath)
-
-        lock.lock()
-        nameCache[exePath] = name
-        lock.unlock()
-
+        nameCache.setObject(name as NSString, forKey: key)
         return name
     }
 
@@ -76,20 +80,14 @@ final class AppIconCache {
         guard let exePath = exePath, !exePath.isEmpty else {
             return fallbackIcon
         }
+        let key = exePath as NSString
 
-        lock.lock()
-        if let cached = iconCache[exePath] {
-            lock.unlock()
+        if let cached = iconCache.object(forKey: key) {
             return cached
         }
-        lock.unlock()
 
         let icon = resolveIcon(for: exePath)
-
-        lock.lock()
-        iconCache[exePath] = icon
-        lock.unlock()
-
+        iconCache.setObject(icon, forKey: key)
         return icon
     }
 

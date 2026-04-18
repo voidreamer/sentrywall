@@ -130,7 +130,7 @@ final class RuleSuggestionEngine {
 
             // Dispatch single mutation to main thread
             DispatchQueue.main.async { [weak vm] in
-                vm?.suggestions.append(contentsOf: unique)
+                vm?.appendSuggestions(unique)
             }
         }
     }
