@@ -14,11 +14,18 @@ struct RulesFile {
 
 const CURRENT_VERSION: u32 = 1;
 
-pub fn default_rules_path() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
-    PathBuf::from(home)
-        .join("Library/Application Support/Sentrywall")
-        .join("rules.json")
+/// Path to the rules file in `~/Library/Application Support/Sentrywall`.
+///
+/// Returns `None` if `$HOME` is not set. The previous implementation silently
+/// fell back to `/tmp`, which made rules world-readable and non-persistent; we
+/// now force callers to handle the missing-home case explicitly.
+pub fn default_rules_path() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    Some(
+        PathBuf::from(home)
+            .join("Library/Application Support/Sentrywall")
+            .join("rules.json"),
+    )
 }
 
 pub fn load_rules(path: &Path) -> Result<Vec<Rule>> {

@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -6,6 +5,8 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 use tracing::{debug, trace};
+
+use crate::cache::BoundedCache;
 
 /// Geographic location associated with an IP address.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -17,17 +18,17 @@ pub struct GeoLocation {
     pub longitude: f64,
 }
 
-/// Maximum number of entries in the GeoIP cache before eviction.
+/// Maximum number of entries in the GeoIP cache before FIFO eviction.
 const CACHE_MAX_ENTRIES: usize = 10_000;
 
 /// GeoIP resolver backed by a MaxMind GeoLite2-City database.
 ///
 /// Lookups are local (no network), so they're done synchronously.
-/// Results are cached to avoid re-reading the mmdb on every tick.
-/// The cache is bounded to prevent unbounded memory growth.
+/// Results are cached with FIFO eviction to avoid re-reading the mmdb on every
+/// tick while keeping memory bounded.
 pub struct GeoIpResolver {
     reader: Arc<maxminddb::Reader<Vec<u8>>>,
-    cache: Arc<RwLock<HashMap<IpAddr, Option<GeoLocation>>>>,
+    cache: Arc<RwLock<BoundedCache<IpAddr, Option<GeoLocation>>>>,
 }
 
 impl GeoIpResolver {
@@ -64,7 +65,7 @@ impl GeoIpResolver {
         let reader = maxminddb::Reader::open_readfile(path).ok()?;
         Some(Self {
             reader: Arc::new(reader),
-            cache: Arc::new(RwLock::new(HashMap::new())),
+            cache: Arc::new(RwLock::new(BoundedCache::new(CACHE_MAX_ENTRIES))),
         })
     }
 
@@ -80,7 +81,7 @@ impl GeoIpResolver {
         {
             let cache = self.cache.read().await;
             if let Some(result) = cache.get(&addr) {
-                return result.clone();
+                return result;
             }
         }
 
@@ -93,11 +94,6 @@ impl GeoIpResolver {
         );
 
         let mut cache = self.cache.write().await;
-        // Evict entire cache when it exceeds the bound to prevent unbounded growth.
-        // This is simpler than LRU and acceptable because lookups are cheap (local file).
-        if cache.len() >= CACHE_MAX_ENTRIES {
-            cache.clear();
-        }
         cache.insert(addr, result.clone());
         result
     }
@@ -105,7 +101,7 @@ impl GeoIpResolver {
     /// Get cached geo data without triggering a lookup.
     pub async fn get_cached(&self, addr: &IpAddr) -> Option<GeoLocation> {
         let cache = self.cache.read().await;
-        cache.get(addr).and_then(|v| v.clone())
+        cache.get(addr).flatten()
     }
 
     fn do_lookup(&self, addr: IpAddr) -> Option<GeoLocation> {

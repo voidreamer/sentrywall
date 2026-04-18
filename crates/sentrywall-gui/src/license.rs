@@ -10,6 +10,23 @@ use serde::{Deserialize, Serialize};
 /// Replace this with your actual public key after generating a keypair.
 const PUBLIC_KEY_B64: &str = "REPLACE_WITH_YOUR_ED25519_PUBLIC_KEY_BASE64";
 
+/// Sentinel used to detect an unreplaced placeholder at runtime. Must stay in
+/// sync with the literal above.
+const PUBLIC_KEY_PLACEHOLDER: &str = "REPLACE_WITH_YOUR_ED25519_PUBLIC_KEY_BASE64";
+
+/// Log a loud warning if the Ed25519 public key wasn't replaced at build time.
+/// Called once from `MonitorHandle::new`. License verification will fail for
+/// every key in this state — making the degraded mode discoverable rather than
+/// silently handing out "invalid license key signature" errors to users.
+pub fn warn_if_placeholder_public_key() {
+    if PUBLIC_KEY_B64 == PUBLIC_KEY_PLACEHOLDER {
+        tracing::error!(
+            "license public key is the build-time placeholder; \
+             license activation will reject all keys"
+        );
+    }
+}
+
 /// Trial duration in days.
 const TRIAL_DAYS: i64 = 14;
 
@@ -206,14 +223,28 @@ fn set_user_default(key: &str, value: &str) {
     unsafe {
         let cf_key = cf_string(key);
         let cf_value = cf_string(value);
+        if cf_key.is_null() || cf_value.is_null() {
+            if !cf_key.is_null() {
+                CFRelease(cf_key);
+            }
+            if !cf_value.is_null() {
+                CFRelease(cf_value);
+            }
+            return;
+        }
         CFPreferencesSetAppValue(cf_key, cf_value, current_app_id());
         CFPreferencesAppSynchronize(current_app_id());
+        CFRelease(cf_key);
+        CFRelease(cf_value);
     }
 }
 
 fn get_user_default(key: &str) -> Option<String> {
     unsafe {
         let cf_key = cf_string(key);
+        if cf_key.is_null() {
+            return None;
+        }
         let cf_value = CFPreferencesCopyAppValue(cf_key, current_app_id());
         CFRelease(cf_key);
 

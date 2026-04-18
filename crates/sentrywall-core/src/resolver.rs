@@ -1,13 +1,18 @@
-use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Arc;
 
 use tokio::sync::RwLock;
 use tracing::trace;
 
-/// Async reverse DNS resolver with an in-memory cache.
+use crate::cache::BoundedCache;
+
+/// Maximum number of cached reverse-DNS entries. Long-running sessions with
+/// many unique remote IPs would otherwise grow this cache without bound.
+const CACHE_MAX_ENTRIES: usize = 10_000;
+
+/// Async reverse DNS resolver with a bounded in-memory cache (FIFO eviction).
 pub struct DnsResolver {
-    cache: Arc<RwLock<HashMap<IpAddr, Option<String>>>>,
+    cache: Arc<RwLock<BoundedCache<IpAddr, Option<String>>>>,
 }
 
 impl Default for DnsResolver {
@@ -19,7 +24,7 @@ impl Default for DnsResolver {
 impl DnsResolver {
     pub fn new() -> Self {
         Self {
-            cache: Arc::new(RwLock::new(HashMap::new())),
+            cache: Arc::new(RwLock::new(BoundedCache::new(CACHE_MAX_ENTRIES))),
         }
     }
 
@@ -35,7 +40,7 @@ impl DnsResolver {
         {
             let cache = self.cache.read().await;
             if let Some(result) = cache.get(&addr) {
-                return result.clone();
+                return result;
             }
         }
 
@@ -58,6 +63,6 @@ impl DnsResolver {
     /// Get a cached hostname, if available. Does not trigger a lookup.
     pub async fn get_cached(&self, addr: &IpAddr) -> Option<String> {
         let cache = self.cache.read().await;
-        cache.get(addr).and_then(|v| v.clone())
+        cache.get(addr).flatten()
     }
 }

@@ -1,4 +1,5 @@
 pub mod bandwidth;
+pub mod cache;
 pub mod connection;
 pub mod diff;
 pub mod error;

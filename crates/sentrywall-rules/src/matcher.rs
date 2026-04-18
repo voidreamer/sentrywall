@@ -84,9 +84,7 @@ fn match_host(
         }
         HostMatcher::Ip(addr) => ip == *addr,
         HostMatcher::Cidr(net) => net.contains(&ip),
-        HostMatcher::Country(code) => {
-            country_code.is_some_and(|cc| cc.eq_ignore_ascii_case(code))
-        }
+        HostMatcher::Country(code) => country_code.is_some_and(|cc| cc.eq_ignore_ascii_case(code)),
     }
 }
 

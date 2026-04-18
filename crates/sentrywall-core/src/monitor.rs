@@ -58,7 +58,7 @@ impl ConnectionMonitor {
             };
 
             // Enrich with process names
-            let connections = enrich_connections(raw_connections, &sys, &resolver).await;
+            let connections = enrich_connections(raw_connections, &sys).await;
 
             // Diff and emit events
             let events = differ.diff(connections.clone());
@@ -101,11 +101,7 @@ impl ConnectionMonitor {
     }
 }
 
-async fn enrich_connections(
-    raw: Vec<RawConnection>,
-    sys: &System,
-    _resolver: &DnsResolver,
-) -> Vec<Connection> {
+async fn enrich_connections(raw: Vec<RawConnection>, sys: &System) -> Vec<Connection> {
     // Build a PID -> ProcessInfo lookup from sysinfo
     let mut process_cache: HashMap<i32, ProcessInfo> = HashMap::new();
 
